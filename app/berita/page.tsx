@@ -1,16 +1,25 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { Calendar, Tag, ChevronRight } from "lucide-react";
-import { articlesData } from "@/data/siteData";
-import type { Metadata } from "next";
-
-export const metadata: Metadata = {
-  title: "Warta Berita & Kegiatan - Sansidam Jaya",
-  description:
-    "Kumpulan berita, dokumentasi kegiatan resmi non-operasional, dan rilis publik Sansidam Jaya.",
-};
+import { getArticles } from "@/lib/dataService";
+import { Article, articlesData } from "@/data/siteData";
 
 export default function BeritaPage() {
+  const [articles, setArticles] = useState<Article[]>(articlesData);
+
+  useEffect(() => {
+    async function load() {
+      const data = await getArticles();
+      if (data && data.length > 0) {
+        setArticles(data);
+      }
+    }
+    load();
+  }, []);
+
   return (
     <div className="py-12 bg-[#F7F9FB]">
       <div className="container-custom space-y-10">
@@ -30,19 +39,21 @@ export default function BeritaPage() {
 
         {/* Grid Berita */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {articlesData.map((article) => (
+          {articles.map((article) => (
             <article
               key={article.slug}
               className="bg-white rounded-[10px] overflow-hidden border border-[#E1E5E8] shadow-card shadow-card-hover flex flex-col justify-between"
             >
               <div>
                 <div className="relative h-52 w-full bg-[#0B1220]">
-                  <Image
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
                     src={article.image}
                     alt={article.title}
-                    fill
-                    className="object-cover"
-                    sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src = "/images/berita-1.svg";
+                    }}
                   />
                   <div className="absolute top-3 left-3 bg-[#0B1220]/80 backdrop-blur-sm text-[#03A9F4] text-xs font-semibold px-2.5 py-1 rounded">
                     {article.category}

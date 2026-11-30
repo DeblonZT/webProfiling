@@ -3,6 +3,8 @@ import { Open_Sans, Poppins } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import PageLoadingProvider from "@/components/PageLoadingProvider";
+import SuperAdminModal from "@/components/SuperAdminModal";
 
 const openSans = Open_Sans({
   variable: "--font-open-sans",
@@ -62,9 +64,12 @@ export default function RootLayout({
   return (
     <html lang="id" className={`${openSans.variable} ${poppins.variable} scroll-smooth`}>
       <body className="min-h-screen flex flex-col bg-[#F7F9FB] text-[#17252A] antialiased">
-        <Navbar />
-        <main className="flex-grow">{children}</main>
-        <Footer />
+        <PageLoadingProvider>
+          <Navbar />
+          <main className="flex-grow">{children}</main>
+          <Footer />
+          <SuperAdminModal />
+        </PageLoadingProvider>
       </body>
     </html>
   );

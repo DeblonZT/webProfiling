@@ -13,7 +13,6 @@ export default function Navbar() {
   const navLinks = [
     { label: "Beranda", href: "/" },
     { label: "Profil Satuan", href: "/profil" },
-    { label: "Pimpinan", href: "/pimpinan" },
     { label: "Tugas & Fungsi", href: "/tugas-fungsi" },
     { label: "Berita & Kegiatan", href: "/berita" },
     { label: "Galeri", href: "/galeri" },
@@ -30,8 +29,8 @@ export default function Navbar() {
   return (
     <header className="sticky top-0 z-50 bg-[#0B1220] border-b border-[#1E293B] text-white shadow-md">
       {/* Top bar info */}
-      <div className="bg-[#070C16] border-b border-[#152033] py-1.5 px-4 text-xs text-gray-400">
-        <div className="max-w-[1200px] mx-auto flex flex-wrap justify-between items-center gap-2">
+      <div className="bg-[#070C16] border-b border-[#152033] py-1.5 px-4 sm:px-6 lg:px-8 text-xs text-gray-400">
+        <div className="w-full flex flex-wrap justify-between items-center gap-2">
           <div className="flex items-center gap-2">
             <span className="inline-block w-2 h-2 rounded-full bg-[#009038] animate-pulse"></span>
             <span>Situs Resmi Profil Satuan Sandi dan Siber Kodam Jaya / Jayakarta</span>
@@ -52,7 +51,7 @@ export default function Navbar() {
       </div>
 
       {/* Main Navbar */}
-      <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
+      <div className="w-full px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-20">
           {/* Logo brand */}
           <Link href="/" className="flex items-center gap-3 group">

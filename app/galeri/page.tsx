@@ -1,13 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import { galleryData, GalleryItem } from "@/data/siteData";
+import { getGalleries } from "@/lib/dataService";
 import { Filter, Eye, X } from "lucide-react";
 
 export default function GaleriPage() {
+  const [items, setItems] = useState<GalleryItem[]>(galleryData);
   const [selectedCategory, setSelectedCategory] = useState<string>("Semua");
   const [previewItem, setPreviewItem] = useState<GalleryItem | null>(null);
+
+  useEffect(() => {
+    async function load() {
+      const data = await getGalleries();
+      if (data && data.length > 0) {
+        setItems(data);
+      }
+    }
+    load();
+  }, []);
 
   const categories = [
     "Semua",
@@ -19,8 +31,8 @@ export default function GaleriPage() {
 
   const filteredItems =
     selectedCategory === "Semua"
-      ? galleryData
-      : galleryData.filter((item) => item.category === selectedCategory);
+      ? items
+      : items.filter((item) => item.category === selectedCategory);
 
   return (
     <div className="py-12 bg-[#F7F9FB]">
@@ -65,12 +77,14 @@ export default function GaleriPage() {
               className="bg-white rounded-[10px] overflow-hidden border border-[#E1E5E8] shadow-card shadow-card-hover cursor-pointer group"
             >
               <div className="relative h-60 w-full bg-[#0B1220] overflow-hidden">
-                <Image
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
                   src={item.image}
                   alt={item.title}
-                  fill
-                  className="object-cover group-hover:scale-105 transition-transform duration-300"
-                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).src = "/images/galeri-1.svg";
+                  }}
                 />
                 <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                   <div className="w-10 h-10 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center text-white">
@@ -112,13 +126,15 @@ export default function GaleriPage() {
                 <X className="w-5 h-5" />
               </button>
 
-              <div className="relative h-80 sm:h-96 w-full bg-black">
-                <Image
+              <div className="relative h-80 sm:h-96 w-full bg-black flex items-center justify-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
                   src={previewItem.image}
                   alt={previewItem.title}
-                  fill
-                  className="object-contain"
-                  sizes="800px"
+                  className="max-h-full max-w-full object-contain"
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).src = "/images/galeri-1.svg";
+                  }}
                 />
               </div>
 

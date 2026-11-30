@@ -83,11 +83,7 @@ export default function Footer() {
                   Profil Satuan & Sejarah
                 </Link>
               </li>
-              <li>
-                <Link href="/pimpinan" className="hover:text-[#03A9F4] transition-colors">
-                  Pimpinan (Kasansidam Jaya)
-                </Link>
-              </li>
+          
               <li>
                 <Link href="/tugas-fungsi" className="hover:text-[#03A9F4] transition-colors">
                   Tugas Pokok & Fungsi

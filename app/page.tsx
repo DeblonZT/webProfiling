@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
 import Image from "next/image";
+import { useEffect, useState } from "react";
 import {
   Shield,
   Lock,
@@ -9,11 +12,24 @@ import {
   Calendar,
   CheckCircle,
 } from "lucide-react";
-import { articlesData, leaderData } from "@/data/siteData";
+import { leaderData, articlesData, Article } from "@/data/siteData";
+import { getArticles } from "@/lib/dataService";
 import BannerSlideshow from "@/components/BannerSlideshow";
 
 export default function HomePage() {
-  const latestArticles = articlesData.slice(0, 3);
+  const [articles, setArticles] = useState<Article[]>(articlesData);
+
+  useEffect(() => {
+    async function load() {
+      const data = await getArticles();
+      if (data && data.length > 0) {
+        setArticles(data);
+      }
+    }
+    load();
+  }, []);
+
+  const latestArticles = articles.slice(0, 3);
 
   const heroSlides = [
     { src: "/images/slide 1.png", alt: "Sansidam Jaya Slide 1" },
@@ -29,75 +45,50 @@ export default function HomePage() {
         {/* Slideshow background */}
         <BannerSlideshow slides={heroSlides} intervalMs={6500} />
 
-        <div className="container-custom relative z-10 w-full">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            {/* Left Content */}
-            <div className="lg:col-span-8 space-y-6">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#C40000]/20 border border-[#C40000] text-xs font-semibold uppercase tracking-wider text-red-200">
-                <span className="w-2 h-2 rounded-full bg-[#C40000] animate-ping"></span>
-                <span>Satuan Sandi dan Siber Kodam Jaya</span>
-              </div>
+        <div className="w-full px-4 sm:px-6 lg:px-8 relative z-10">
+          <div className="max-w-3xl space-y-6">
+            <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-5xl font-extrabold tracking-tight leading-tight text-white">
+              Garda Pengaman Persandian & Pertahanan Siber{" "}
+              <span className="text-[#03A9F4] block mt-1">Kodam Jaya / Jayakarta</span>
+            </h1>
 
-              <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-5xl font-extrabold tracking-tight leading-tight text-white">
-                Garda Pengaman Persandian & Pertahanan Siber{" "}
-                <span className="text-[#03A9F4] block mt-1">Kodam Jaya / Jayakarta</span>
-              </h1>
+            <p className="text-gray-300 text-base sm:text-lg leading-relaxed max-w-2xl">
+              Badan pelaksana staf di tingkat Markas Komando Daerah Militer Jayakarta yang bertugas
+              membina dan menyelenggarakan fungsi persandian militer serta kesiapsiagaan pertahanan
+              ruang siber di wilayah Ibukota Jakarta dan sekitarnya.
+            </p>
 
-              <p className="text-gray-300 text-base sm:text-lg leading-relaxed max-w-2xl">
-                Badan pelaksana staf di tingkat Markas Komando Daerah Militer Jayakarta yang bertugas
-                membina dan menyelenggarakan fungsi persandian militer serta kesiapsiagaan pertahanan
-                ruang siber di wilayah Ibukota Jakarta dan sekitarnya.
-              </p>
+            {/* Action Buttons */}
+            <div className="pt-2 flex flex-wrap gap-4 items-center">
+              <Link
+                href="/profil"
+                className="px-6 py-3 rounded-md bg-[#C40000] hover:bg-[#a30000] text-white font-semibold text-sm transition-all duration-200 shadow-md hover:shadow-lg flex items-center gap-2"
+              >
+                <span>Mengenal Sansidam Jaya</span>
+                <ChevronRight className="w-4 h-4" />
+              </Link>
 
-              {/* Action Buttons */}
-              <div className="pt-2 flex flex-wrap gap-4 items-center">
-                <Link
-                  href="/profil"
-                  className="px-6 py-3 rounded-md bg-[#C40000] hover:bg-[#a30000] text-white font-semibold text-sm transition-all duration-200 shadow-md hover:shadow-lg flex items-center gap-2"
-                >
-                  <span>Mengenal Sansidam Jaya</span>
-                  <ChevronRight className="w-4 h-4" />
-                </Link>
-
-                <Link
-                  href="/tugas-fungsi"
-                  className="px-6 py-3 rounded-md bg-[#1C2942] hover:bg-[#283b5e] border border-gray-700 text-gray-200 hover:text-white font-semibold text-sm transition-all duration-200"
-                >
-                  Tugas Pokok & Fungsi
-                </Link>
-              </div>
-
-              {/* Trust Indicators */}
-              <div className="pt-6 border-t border-gray-800 grid grid-cols-3 gap-4 text-xs sm:text-sm text-gray-400">
-                <div className="flex items-center gap-2">
-                  <CheckCircle className="w-4 h-4 text-[#009038] flex-shrink-0" />
-                  <span>Kerahasiaan Berita</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <CheckCircle className="w-4 h-4 text-[#03A9F4] flex-shrink-0" />
-                  <span>Ketahanan Siber</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <CheckCircle className="w-4 h-4 text-amber-400 flex-shrink-0" />
-                  <span>Wilayah Kodam Jaya</span>
-                </div>
-              </div>
+              <Link
+                href="/tugas-fungsi"
+                className="px-6 py-3 rounded-md bg-[#1C2942] hover:bg-[#283b5e] border border-gray-700 text-gray-200 hover:text-white font-semibold text-sm transition-all duration-200"
+              >
+                Tugas Pokok & Fungsi
+              </Link>
             </div>
 
-            {/* Right Hero Badge / Logo Presentation */}
-            <div className="lg:col-span-4 flex justify-center">
-              <div className="relative group">
-                <div className="absolute -inset-1 bg-gradient-to-r from-[#C40000] via-[#03A9F4] to-[#009038] rounded-full blur opacity-40 group-hover:opacity-60 transition duration-1000 group-hover:duration-200"></div>
-                <div className="relative w-64 h-64 sm:w-72 sm:h-72 rounded-full bg-white p-4 flex items-center justify-center shadow-2xl border-4 border-[#0B1220]">
-                  <Image
-                    src="/images/logoSansidamJaya.png"
-                    alt="Lambang Sansidam Jaya"
-                    fill
-                    className="object-contain p-2"
-                    sizes="288px"
-                    priority
-                  />
-                </div>
+            {/* Trust Indicators */}
+            <div className="pt-6 border-t border-gray-800 grid grid-cols-3 gap-4 text-xs sm:text-sm text-gray-400 max-w-xl">
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-[#009038] flex-shrink-0" />
+                <span>Kerahasiaan Berita</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-[#03A9F4] flex-shrink-0" />
+                <span>Ketahanan Siber</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                <span>Wilayah Kodam Jaya</span>
               </div>
             </div>
           </div>
@@ -238,59 +229,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 4. SAMBUTAN SINGKAT PIMPINAN */}
-      <section className="py-16 bg-white border-y border-[#E1E5E8]">
-        <div className="container-custom">
-          <div className="bg-[#0B1220] rounded-xl text-white overflow-hidden shadow-xl">
-            <div className="grid grid-cols-1 lg:grid-cols-12 items-center">
-              <div className="lg:col-span-4 bg-[#142036] p-8 flex flex-col items-center text-center border-b lg:border-b-0 lg:border-r border-[#1E2E4A]">
-                <div className="relative w-44 h-44 rounded-full overflow-hidden border-4 border-[#C40000] mb-4 shadow-lg bg-[#0B1220]">
-                  <Image
-                    src={leaderData.foto}
-                    alt="Kasansidam Jaya"
-                    fill
-                    className="object-cover"
-                    sizes="176px"
-                  />
-                </div>
-                <span className="text-xs font-bold text-[#03A9F4] uppercase tracking-wider">
-                  Pimpinan Satuan
-                </span>
-                <h3 className="text-lg font-bold text-white mt-1">{leaderData.nama}</h3>
-                <p className="text-xs text-gray-300 mt-0.5">{leaderData.jabatan}</p>
-                <div className="mt-4">
-                  <Link
-                    href="/pimpinan"
-                    className="inline-block text-xs font-semibold px-4 py-2 rounded bg-[#C40000] hover:bg-[#a30000] text-white transition-colors"
-                  >
-                    Profil Pimpinan →
-                  </Link>
-                </div>
-              </div>
-
-              <div className="lg:col-span-8 p-8 lg:p-12 space-y-4">
-                <span className="text-[#C40000] text-xs font-bold uppercase tracking-wider">
-                  Pesan Komando
-                </span>
-                <h3 className="text-2xl font-bold text-white">
-                  Menjaga Integritas Komunikasi Demi Kedaulatan Negara
-                </h3>
-                <blockquote className="text-gray-300 text-sm sm:text-base leading-relaxed italic border-l-2 border-[#C40000] pl-4">
-                  &ldquo;Di tengah pesatnya dinamika siber dan perang informasi global, komitmen
-                  Sansidam Jaya adalah menghadirkan ketahanan persandian yang kokoh, terpercaya, dan
-                  selalu siap mendukung setiap tugas komando Kodam Jaya.&rdquo;
-                </blockquote>
-                <p className="text-xs text-gray-400">
-                  Transparansi informasi profil ini disajikan secara resmi sebagai sarana literasi
-                  bagi masyarakat dan mitra pertahanan tanpa mengurangi kepatuhan pada standar kerahasiaan
-                  militer.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
       {/* 5. BERITA & KEGIATAN TERBARU */}
       <section className="py-16 bg-[#F7F9FB]">
         <div className="container-custom">
@@ -320,12 +258,14 @@ export default function HomePage() {
                 className="bg-white rounded-[10px] overflow-hidden border border-[#E1E5E8] shadow-card shadow-card-hover flex flex-col"
               >
                 <div className="relative h-48 w-full bg-[#0B1220]">
-                  <Image
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
                     src={article.image}
                     alt={article.title}
-                    fill
-                    className="object-cover"
-                    sizes="(max-width: 768px) 100vw, 33vw"
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src = "/images/berita-1.svg";
+                    }}
                   />
                   <span className="absolute top-3 left-3 bg-[#0B1220]/80 text-[#03A9F4] text-xs font-semibold px-2.5 py-1 rounded">
                     {article.category}

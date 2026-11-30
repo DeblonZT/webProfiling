@@ -1,8 +1,12 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
+import { use, useEffect, useState } from "react";
 import { notFound } from "next/navigation";
-import { Calendar, Tag, ArrowLeft, Share2, Shield } from "lucide-react";
-import { articlesData } from "@/data/siteData";
+import { Calendar, ArrowLeft, Shield } from "lucide-react";
+import { getArticleBySlug } from "@/lib/dataService";
+import { Article } from "@/data/siteData";
 
 interface Props {
   params: Promise<{
@@ -10,33 +14,28 @@ interface Props {
   }>;
 }
 
-export async function generateStaticParams() {
-  return articlesData.map((article) => ({
-    slug: article.slug,
-  }));
-}
+export default function DetailBeritaPage({ params }: Props) {
+  const resolvedParams = use(params);
+  const [article, setArticle] = useState<Article | null | undefined>(undefined);
 
-export async function generateMetadata({ params }: Props) {
-  const { slug } = await params;
-  const article = articlesData.find((a) => a.slug === slug);
-  if (!article) return { title: "Artikel Tidak Ditemukan - Sansidam Jaya" };
+  useEffect(() => {
+    async function load() {
+      const data = await getArticleBySlug(resolvedParams.slug);
+      setArticle(data || null);
+    }
+    load();
+  }, [resolvedParams.slug]);
 
-  return {
-    title: `${article.title} - Sansidam Jaya`,
-    description: article.excerpt,
-    openGraph: {
-      title: article.title,
-      description: article.excerpt,
-      images: [{ url: article.image }],
-    },
-  };
-}
+  if (article === undefined) {
+    return (
+      <div className="py-24 text-center text-gray-500">
+        <div className="w-8 h-8 border-2 border-[#C40000] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+        <p className="text-sm">Memuat artikel...</p>
+      </div>
+    );
+  }
 
-export default async function DetailBeritaPage({ params }: Props) {
-  const { slug } = await params;
-  const article = articlesData.find((a) => a.slug === slug);
-
-  if (!article) {
+  if (article === null) {
     notFound();
   }
 
@@ -75,13 +74,14 @@ export default async function DetailBeritaPage({ params }: Props) {
 
           {/* Featured Image */}
           <div className="relative w-full h-72 sm:h-96 bg-[#0B1220]">
-            <Image
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
               src={article.image}
               alt={article.title}
-              fill
-              className="object-cover"
-              sizes="(max-width: 1024px) 100vw, 896px"
-              priority
+              className="w-full h-full object-cover"
+              onError={(e) => {
+                (e.currentTarget as HTMLImageElement).src = "/images/berita-1.svg";
+              }}
             />
           </div>
 
