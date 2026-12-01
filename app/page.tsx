@@ -78,18 +78,7 @@ export default function HomePage() {
 
             {/* Trust Indicators */}
             <div className="pt-6 border-t border-gray-800 grid grid-cols-3 gap-4 text-xs sm:text-sm text-gray-400 max-w-xl">
-              <div className="flex items-center gap-2">
-                <CheckCircle className="w-4 h-4 text-[#009038] flex-shrink-0" />
-                <span>Kerahasiaan Berita</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle className="w-4 h-4 text-[#03A9F4] flex-shrink-0" />
-                <span>Ketahanan Siber</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle className="w-4 h-4 text-amber-400 flex-shrink-0" />
-                <span>Wilayah Kodam Jaya</span>
-              </div>
+               
             </div>
           </div>
         </div>

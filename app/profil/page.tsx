@@ -46,12 +46,7 @@ export default function ProfilPage() {
                 efektivitas komando dan pengendalian (Kodal) Panglima Kodam Jaya.
               </p>
               <div className="pt-2 flex flex-wrap gap-4 text-xs font-semibold text-[#17252A]">
-                <span className="bg-[#F7F9FB] border border-[#E1E5E8] px-3 py-1.5 rounded-full">
-                  📍 Markas: Kompleks Makodam Jaya, Cawang
-                </span>
-                <span className="bg-[#F7F9FB] border border-[#E1E5E8] px-3 py-1.5 rounded-full">
-                  🛡️ Pembinaan: Staf Sandi dan Siber TNI AD
-                </span>
+               
               </div>
             </div>
 
@@ -74,9 +69,7 @@ export default function ProfilPage() {
           {/* Visi */}
           <div className="bg-white rounded-[10px] p-8 border border-[#E1E5E8] shadow-card">
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-lg bg-[#C40000]/10 flex items-center justify-center text-[#C40000]">
-                <Target className="w-5 h-5" />
-              </div>
+             
               <h2 className="text-xl font-bold text-[#17252A]">Visi Satuan</h2>
             </div>
             <p className="text-sm text-[#5B5668] leading-relaxed italic border-l-4 border-[#C40000] pl-4 py-2 bg-[#F7F9FB] rounded-r">
@@ -89,9 +82,7 @@ export default function ProfilPage() {
           {/* Misi */}
           <div className="bg-white rounded-[10px] p-8 border border-[#E1E5E8] shadow-card">
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-lg bg-[#009038]/10 flex items-center justify-center text-[#009038]">
-                <Compass className="w-5 h-5" />
-              </div>
+             
               <h2 className="text-xl font-bold text-[#17252A]">Misi Satuan</h2>
             </div>
             <ul className="space-y-3 text-sm text-[#5B5668]">

@@ -1,13 +1,25 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { X, ShieldAlert, Mail, KeyRound, ArrowRight, CheckCircle2, AlertCircle, RefreshCw } from "lucide-react";
+import { X, ShieldAlert, User, Lock, KeyRound, ArrowRight, CheckCircle2, AlertCircle, RefreshCw } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+
+const SESSION_DURATION_MS = 72 * 60 * 60 * 1000; // 72 jam
+const SESSION_STORAGE_KEY = "super_admin_login_at";
+const SESSION_TOKEN_KEY = "admin_session_token";
+const SESSION_USER_KEY = "admin_session_user";
 
 export default function SuperAdminModal() {
   const [isOpen, setIsOpen] = useState(false);
-  const [step, setStep] = useState<"email" | "otp">("email");
-  const [email, setEmail] = useState("");
+  const [step, setStep] = useState<"credentials" | "otp">("credentials");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [matchedUser, setMatchedUser] = useState<{
+    id: number;
+    nama: string;
+    email: string;
+    role: string;
+  } | null>(null);
   // 8-digit OTP state
   const [otp, setOtp] = useState(["", "", "", "", "", "", "", ""]);
   const [isLoading, setIsLoading] = useState(false);
@@ -21,7 +33,7 @@ export default function SuperAdminModal() {
   useEffect(() => {
     const pressedKeys = new Set<string>();
 
-    const handleKeyDown = (e: KeyboardEvent) => {
+    const handleKeyDown = async (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
       pressedKeys.add(key);
 
@@ -31,11 +43,45 @@ export default function SuperAdminModal() {
 
       if (isAlt && hasA && hasD) {
         e.preventDefault();
+        pressedKeys.clear();
+
+        // Cek apakah session 72 jam masih aktif di localStorage & database admin_sessions
+        const loginAtStr = localStorage.getItem(SESSION_STORAGE_KEY);
+        const sessionToken = localStorage.getItem(SESSION_TOKEN_KEY);
+        const isWithin72Hours =
+          loginAtStr !== null && Date.now() - Number(loginAtStr) < SESSION_DURATION_MS;
+
+        if (isWithin72Hours && sessionToken) {
+          const { data: authData } = await supabase.auth.getSession();
+          const { data: dbSession } = await supabase
+            .from("admin_sessions")
+            .select("is_active, expires_at")
+            .eq("token_hash", sessionToken)
+            .maybeSingle();
+
+          if (
+            authData.session &&
+            dbSession &&
+            dbSession.is_active &&
+            new Date(dbSession.expires_at).getTime() > Date.now()
+          ) {
+            window.location.href = "/super-admin";
+            return;
+          }
+        }
+
+        // Jika expired, dihentikan oleh super-admin, atau belum login, bersihkan session lama & buka modal login
+        if (loginAtStr !== null || sessionToken !== null) {
+          localStorage.removeItem(SESSION_STORAGE_KEY);
+          localStorage.removeItem(SESSION_TOKEN_KEY);
+          localStorage.removeItem(SESSION_USER_KEY);
+          await supabase.auth.signOut();
+        }
+
         setIsOpen((prev) => !prev);
-        setStep("email");
+        setStep("credentials");
         setErrorMsg("");
         setSuccessMsg("");
-        pressedKeys.clear();
       }
     };
 
@@ -66,32 +112,60 @@ export default function SuperAdminModal() {
   // Handle closing modal
   const handleClose = () => {
     setIsOpen(false);
-    setStep("email");
+    setStep("credentials");
     setErrorMsg("");
     setSuccessMsg("");
-    setEmail("");
+    setUsername("");
+    setPassword("");
+    setMatchedUser(null);
     setOtp(["", "", "", "", "", "", "", ""]);
   };
 
-  // Step 1: Submit Email & Send OTP via Supabase
-  const handleEmailSubmit = async (e: React.FormEvent) => {
+  // Step 1: Verify Nama Akun & Password against public.user, then Send OTP to user's email
+  const handleCredentialsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
     setSuccessMsg("");
 
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail) {
-      setErrorMsg("Harap masukkan alamat email super admin.");
+    const cleanUsername = username.trim();
+    const cleanPassword = password;
+
+    if (!cleanUsername || !cleanPassword) {
+      setErrorMsg("Harap masukkan nama akun dan password.");
       return;
     }
 
     setIsLoading(true);
     try {
-      // Send OTP to email via Supabase Auth
-      const { data, error } = await supabase.auth.signInWithOtp({
+      const { data: rpcData, error: userError } = await supabase.rpc("verify_admin_credentials", {
+        p_nama: cleanUsername,
+        p_password: cleanPassword,
+      });
+
+      if (userError) {
+        setErrorMsg("Gagal memeriksa akun: " + userError.message);
+        return;
+      }
+
+      const userRecord = Array.isArray(rpcData) ? rpcData[0] : rpcData;
+
+      if (!userRecord) {
+        setErrorMsg("Nama akun atau password salah.");
+        return;
+      }
+
+      if (!userRecord.email) {
+        setErrorMsg("Akun ini belum memiliki email untuk pengiriman kode OTP.");
+        return;
+      }
+
+      const cleanEmail = userRecord.email.trim().toLowerCase();
+
+      // Send OTP to user's registered email via Supabase Auth
+      const { error } = await supabase.auth.signInWithOtp({
         email: cleanEmail,
         options: {
-          shouldCreateUser: false, // Hanya email yang sudah ada/terdaftar di Supabase
+          shouldCreateUser: false,
         },
       });
 
@@ -105,15 +179,21 @@ export default function SuperAdminModal() {
           error.status === 422
         ) {
           setErrorMsg(
-            "Email belum terdaftar / belum dikonfirmasi di Supabase Auth. Pastikan akun email telah dibuat dan memiliki status Confirmed di menu Authentication > Users."
+            "Email akun belum terdaftar / belum dikonfirmasi di Supabase Auth. Pastikan akun email telah dibuat di Authentication > Users."
           );
         } else if (msg.includes("rate limit") || msg.includes("over_email_send_rate_limit")) {
           setErrorMsg("Batas pengiriman email terlampaui. Mohon tunggu beberapa saat sebelum mencoba lagi.");
         } else {
-          setErrorMsg(error.message || "Gagal mengirim kode OTP. Periksa email Anda.");
+          setErrorMsg(error.message || "Gagal mengirim kode OTP.");
         }
       } else {
-        setSuccessMsg(`Kode OTP (8 digit) telah dikirimkan ke ${cleanEmail}`);
+        setMatchedUser({
+          id: userRecord.id,
+          nama: userRecord.nama,
+          email: cleanEmail,
+          role: userRecord.role || "admin",
+        });
+        setSuccessMsg(`Kode OTP (8 digit) telah dikirimkan ke email ${cleanEmail}`);
         setStep("otp");
         setOtp(["", "", "", "", "", "", "", ""]);
         setResendCooldown(60);
@@ -157,6 +237,19 @@ export default function SuperAdminModal() {
     }
   };
 
+  const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    e.preventDefault();
+    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 8);
+    if (!pasted) return;
+    const newOtp = ["", "", "", "", "", "", "", ""];
+    pasted.split("").forEach((char, i) => {
+      newOtp[i] = char;
+    });
+    setOtp(newOtp);
+    const nextIdx = Math.min(pasted.length - 1, 7);
+    otpInputsRef.current[nextIdx]?.focus();
+  };
+
   // Step 2: Verify 8-Digit OTP
   const handleOtpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -169,10 +262,16 @@ export default function SuperAdminModal() {
       return;
     }
 
+    if (!matchedUser) {
+      setErrorMsg("Sesi login tidak valid. Silakan ulangi dari awal.");
+      setStep("credentials");
+      return;
+    }
+
     setIsLoading(true);
     try {
-      const { data, error } = await supabase.auth.verifyOtp({
-        email: email.trim().toLowerCase(),
+      const { error } = await supabase.auth.verifyOtp({
+        email: matchedUser.email,
         token,
         type: "email",
       });
@@ -180,7 +279,39 @@ export default function SuperAdminModal() {
       if (error) {
         setErrorMsg("Kode OTP salah atau telah kadaluarsa. Silakan periksa kembali email Anda.");
       } else {
-        setSuccessMsg("Verifikasi Berhasil! Mengalihkan ke Dashboard Super Admin...");
+        const now = Date.now();
+        const sessionToken = crypto.randomUUID();
+        const expiresAt = new Date(now + SESSION_DURATION_MS).toISOString();
+
+        // Catat riwayat login ke tabel admin_sessions
+        await supabase.from("admin_sessions").insert([
+          {
+            token_hash: sessionToken,
+            user_email: matchedUser.email,
+            user_name: matchedUser.nama,
+            user_role: matchedUser.role,
+            is_active: true,
+            login_at: new Date(now).toISOString(),
+            last_seen_at: new Date(now).toISOString(),
+            expires_at: expiresAt,
+            user_agent: typeof navigator !== "undefined" ? navigator.userAgent : "unknown",
+            ip_address: "client",
+          },
+        ]);
+
+        localStorage.setItem(SESSION_STORAGE_KEY, now.toString());
+        localStorage.setItem(SESSION_TOKEN_KEY, sessionToken);
+        localStorage.setItem(
+          SESSION_USER_KEY,
+          JSON.stringify({
+            id: matchedUser.id,
+            nama: matchedUser.nama,
+            email: matchedUser.email,
+            role: matchedUser.role,
+          })
+        );
+
+        setSuccessMsg("Verifikasi Berhasil! Mengalihkan ke Dashboard Admin...");
         setTimeout(() => {
           window.location.href = "/super-admin";
         }, 800);
@@ -194,12 +325,12 @@ export default function SuperAdminModal() {
 
   // Resend OTP
   const handleResendOtp = async () => {
-    if (resendCooldown > 0 || isLoading) return;
+    if (resendCooldown > 0 || isLoading || !matchedUser) return;
     setIsLoading(true);
     setErrorMsg("");
     try {
       const { error } = await supabase.auth.signInWithOtp({
-        email: email.trim().toLowerCase(),
+        email: matchedUser.email,
         options: { shouldCreateUser: false },
       });
       if (error) {
@@ -249,9 +380,9 @@ export default function SuperAdminModal() {
 
         {/* Dynamic Step description */}
         <p className="text-xs text-gray-300 leading-relaxed mb-5">
-          {step === "email"
-            ? "Masukkan email resmi Super Admin yang terdaftar di Supabase Authentication untuk menerima kode verifikasi."
-            : `Masukkan 8 digit kode OTP yang telah dikirim ke ${email}.`}
+          {step === "credentials"
+            ? "Masukkan Nama Akun dan Password Admin/Super Admin. Kode OTP akan dikirim ke email yang terhubung dengan akun tersebut."
+            : `Masukkan 8 digit kode OTP yang telah dikirim ke ${matchedUser?.email || "email Anda"}.`}
         </p>
 
         {/* Notifications */}
@@ -268,24 +399,43 @@ export default function SuperAdminModal() {
           </div>
         )}
 
-        {/* POPUP 1: FORM INPUT EMAIL */}
-        {step === "email" && (
-          <form onSubmit={handleEmailSubmit} className="space-y-4">
+        {/* POPUP 1: FORM INPUT NAMA AKUN & PASSWORD */}
+        {step === "credentials" && (
+          <form onSubmit={handleCredentialsSubmit} className="space-y-4">
             <div>
-              <label htmlFor="admin-email" className="block text-xs font-semibold text-gray-300 mb-1.5">
-                Alamat Email Super Admin
+              <label htmlFor="admin-username" className="block text-xs font-semibold text-gray-300 mb-1.5">
+                Nama Akun
               </label>
               <div className="relative">
-                <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                 <input
-                  id="admin-email"
-                  type="email"
+                  id="admin-username"
+                  type="text"
                   required
-                  placeholder="contoh@gmail.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Contoh: Super Admin 1"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
                   disabled={isLoading}
                   autoFocus
+                  className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-[#141E33] border border-gray-700 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#C40000] focus:ring-1 focus:ring-[#C40000] transition-colors"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="admin-password" className="block text-xs font-semibold text-gray-300 mb-1.5">
+                Password
+              </label>
+              <div className="relative">
+                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <input
+                  id="admin-password"
+                  type="password"
+                  required
+                  placeholder="Masukkan password akun"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={isLoading}
                   className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-[#141E33] border border-gray-700 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#C40000] focus:ring-1 focus:ring-[#C40000] transition-colors"
                 />
               </div>
@@ -332,6 +482,7 @@ export default function SuperAdminModal() {
                     value={digit}
                     onChange={(e) => handleOtpChange(idx, e.target.value)}
                     onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                    onPaste={handleOtpPaste}
                     disabled={isLoading}
                     autoFocus={idx === 0}
                     className="w-full aspect-[4/5] sm:aspect-square text-center text-lg sm:text-xl font-bold bg-[#141E33] border border-gray-700 rounded-lg text-white focus:outline-none focus:border-[#03A9F4] focus:ring-2 focus:ring-[#03A9F4]/40 transition-all p-0"
@@ -363,7 +514,7 @@ export default function SuperAdminModal() {
               <button
                 type="button"
                 onClick={() => {
-                  setStep("email");
+                  setStep("credentials");
                   setErrorMsg("");
                   setSuccessMsg("");
                 }}

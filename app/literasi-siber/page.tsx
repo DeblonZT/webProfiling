@@ -12,7 +12,6 @@ export default function LiterasiSiberPage() {
   const tipsKeamanan = [
     {
       title: "Kenali Modus Phishing & Rekayasa Sosial",
-      icon: ShieldAlert,
       color: "text-[#C40000]",
       bg: "bg-[#C40000]/10",
       desc: "Jangan mudah percaya pada pesan singkat WhatsApp, SMS, atau email yang mengatasnamakan kurir paket (file APK), instansi resmi, atau perbankan dengan tautan tidak jelas.",
@@ -24,7 +23,6 @@ export default function LiterasiSiberPage() {
     },
     {
       title: "Gunakan Kata Sandi Kuat & Autentikasi 2FA",
-      icon: KeyRound,
       color: "text-[#026E9F]",
       bg: "bg-[#03A9F4]/10",
       desc: "Kunci utama keamanan akun digital pribadi adalah kombinasi kata sandi yang kompleks dan aktivasi verifikasi dua langkah (Two-Factor Authentication).",
@@ -36,7 +34,6 @@ export default function LiterasiSiberPage() {
     },
     {
       title: "Waspada Jaringan Wi-Fi Publik Terbuka",
-      icon: Wifi,
       color: "text-amber-600",
       bg: "bg-amber-500/10",
       desc: "Jaringan Wi-Fi gratis tanpa sandi di ruang publik rawan penyadapan (man-in-the-middle attack) yang dapat mencegat data penting Anda.",
@@ -48,7 +45,6 @@ export default function LiterasiSiberPage() {
     },
     {
       title: "Perbarui Sistem Operasi & Aplikasi Rutin",
-      icon: Smartphone,
       color: "text-[#009038]",
       bg: "bg-[#009038]/10",
       desc: "Pembaruan (update) perangkat lunak tidak hanya memberikan fitur baru, tetapi juga menutup celah keamanan (patch vulnerability) yang sering dieksploitasi peretas.",
@@ -99,16 +95,13 @@ export default function LiterasiSiberPage() {
         {/* 4 Panduan Praktis */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           {tipsKeamanan.map((tip, idx) => {
-            const IconC = tip.icon;
             return (
               <div
                 key={idx}
                 className="bg-white rounded-[10px] p-6 sm:p-8 border border-[#E1E5E8] shadow-card space-y-4"
               >
                 <div className="flex items-center gap-3">
-                  <div className={`w-12 h-12 rounded-lg ${tip.bg} flex items-center justify-center ${tip.color}`}>
-                    <IconC className="w-6 h-6" />
-                  </div>
+                 
                   <h3 className="font-bold text-base sm:text-lg text-[#17252A]">{tip.title}</h3>
                 </div>
 

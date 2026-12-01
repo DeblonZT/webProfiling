@@ -22,6 +22,9 @@ import {
   Search,
   ChevronRight,
   X,
+  Users,
+  Activity,
+  PowerOff,
 } from "lucide-react";
 import { supabase, sanitizeImageUrl } from "@/lib/supabase";
 
@@ -46,27 +49,69 @@ export interface GalleryRecord {
   caption: string;
 }
 
+export interface AdminSessionRecord {
+  id: string;
+  token_hash: string;
+  user_email: string;
+  user_name: string;
+  user_role: string;
+  is_active: boolean;
+  login_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  logout_at: string | null;
+  user_agent: string;
+  ip_address: string;
+}
+
+export interface AdminUserRecord {
+  id: number;
+  nama: string;
+  role: string;
+  email: string;
+  password?: string;
+}
+
 export default function SuperAdminDashboard() {
   const router = useRouter();
 
-  // Auth state
+  // Auth & Role state
   const [user, setUser] = useState<any>(null);
+  const [userRole, setUserRole] = useState<string>("admin");
+  const [userName, setUserName] = useState<string>("");
   const [checkingAuth, setCheckingAuth] = useState(true);
 
-  // Active Tab: 'articles' or 'galleries'
-  const [activeTab, setActiveTab] = useState<"articles" | "galleries">("articles");
+  // Active Tab: 'articles' | 'galleries' | 'sessions' | 'users'
+  const [activeTab, setActiveTab] = useState<"articles" | "galleries" | "sessions" | "users">("articles");
 
   // Data states
   const [articles, setArticles] = useState<ArticleItem[]>([]);
   const [galleries, setGalleries] = useState<GalleryRecord[]>([]);
+  const [sessions, setSessions] = useState<AdminSessionRecord[]>([]);
+  const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
   const [loadingData, setLoadingData] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
 
   // Modals
   const [articleModalOpen, setArticleModalOpen] = useState(false);
   const [galleryModalOpen, setGalleryModalOpen] = useState(false);
+  const [userModalOpen, setUserModalOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const [itemToDelete, setItemToDelete] = useState<{ id: string; type: "article" | "gallery"; title: string } | null>(null);
+  const [itemToDelete, setItemToDelete] = useState<{ id: string | number; type: "article" | "gallery" | "user"; title: string } | null>(null);
+
+  // Form states for Admin User
+  const [userForm, setUserForm] = useState<{
+    id?: number;
+    nama: string;
+    email: string;
+    password: string;
+    role: string;
+  }>({
+    nama: "",
+    email: "",
+    password: "",
+    role: "admin",
+  });
 
   // Form states for Article
   const [articleForm, setArticleForm] = useState<{
@@ -109,17 +154,69 @@ export default function SuperAdminDashboard() {
   const [formLoading, setFormLoading] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  // 1. Check Authentication on Mount
+  // 1. Check Authentication on Mount (termasuk batas session 72 jam & status aktif di admin_sessions)
   useEffect(() => {
+    const SESSION_DURATION_MS = 72 * 60 * 60 * 1000;
+    const SESSION_STORAGE_KEY = "super_admin_login_at";
+    const SESSION_TOKEN_KEY = "admin_session_token";
+    const SESSION_USER_KEY = "admin_session_user";
+
     async function getSession() {
+      const loginAtStr = localStorage.getItem(SESSION_STORAGE_KEY);
+      const sessionToken = localStorage.getItem(SESSION_TOKEN_KEY);
+      const sessionUserStr = localStorage.getItem(SESSION_USER_KEY);
+      const isWithin72Hours =
+        loginAtStr !== null && Date.now() - Number(loginAtStr) < SESSION_DURATION_MS;
+
       const { data, error } = await supabase.auth.getSession();
-      if (error || !data.session) {
-        // Not authenticated, redirect to home
+
+      let dbSessionValid = true;
+      let resolvedRole = "admin";
+      let resolvedName = "";
+
+      if (sessionToken) {
+        const { data: dbSession, error: dbErr } = await supabase
+          .from("admin_sessions")
+          .select("is_active, expires_at, user_role, user_name")
+          .eq("token_hash", sessionToken)
+          .maybeSingle();
+
+        if (!dbErr && dbSession) {
+          if (!dbSession.is_active || new Date(dbSession.expires_at).getTime() <= Date.now()) {
+            dbSessionValid = false;
+          } else {
+            resolvedRole = dbSession.user_role || "admin";
+            resolvedName = dbSession.user_name || "";
+            // Update last_seen_at
+            await supabase
+              .from("admin_sessions")
+              .update({ last_seen_at: new Date().toISOString() })
+              .eq("token_hash", sessionToken);
+          }
+        }
+      }
+
+      if (error || !data.session || !isWithin72Hours || !dbSessionValid) {
+        localStorage.removeItem(SESSION_STORAGE_KEY);
+        localStorage.removeItem(SESSION_TOKEN_KEY);
+        localStorage.removeItem(SESSION_USER_KEY);
+        if (data.session) {
+          await supabase.auth.signOut();
+        }
         router.push("/");
       } else {
+        if (!resolvedName && sessionUserStr) {
+          try {
+            const parsed = JSON.parse(sessionUserStr);
+            resolvedRole = parsed.role || resolvedRole;
+            resolvedName = parsed.nama || "";
+          } catch {}
+        }
         setUser(data.session.user);
+        setUserRole(resolvedRole);
+        setUserName(resolvedName);
         setCheckingAuth(false);
-        fetchData();
+        fetchData(resolvedRole);
       }
     }
     getSession();
@@ -138,8 +235,9 @@ export default function SuperAdminDashboard() {
   }, [router]);
 
   // 2. Fetch Data from Supabase
-  const fetchData = async () => {
+  const fetchData = async (roleOverride?: string) => {
     setLoadingData(true);
+    const activeRole = roleOverride || userRole;
     try {
       const [artRes, galRes] = await Promise.all([
         supabase.from("articles").select("*").order("published_at", { ascending: false }),
@@ -147,6 +245,16 @@ export default function SuperAdminDashboard() {
       ]);
 
       if (artRes.data) setArticles(artRes.data as ArticleItem[]);
+      if (galRes.data) setGalleries(galRes.data as GalleryRecord[]);
+
+      if (activeRole === "super-admin") {
+        const [sessRes, usersRes] = await Promise.all([
+          supabase.from("admin_sessions").select("*").order("login_at", { ascending: false }),
+          supabase.from("user").select("id, nama, role, email, password").order("id", { ascending: true }),
+        ]);
+        if (sessRes.data) setSessions(sessRes.data as AdminSessionRecord[]);
+        if (usersRes.data) setAdminUsers(usersRes.data as AdminUserRecord[]);
+      }
       if (galRes.data) setGalleries(galRes.data as GalleryRecord[]);
     } catch (err: any) {
       console.error("Error fetching admin data:", err);
@@ -327,14 +435,25 @@ export default function SuperAdminDashboard() {
     setFormLoading(true);
 
     try {
-      const table = itemToDelete.type === "article" ? "articles" : "galleries";
+      const table =
+        itemToDelete.type === "article"
+          ? "articles"
+          : itemToDelete.type === "gallery"
+          ? "galleries"
+          : "user";
       const { error } = await supabase.from(table).delete().eq("id", itemToDelete.id);
 
       if (error) throw error;
 
+      const label =
+        itemToDelete.type === "article"
+          ? "Berita"
+          : itemToDelete.type === "gallery"
+          ? "Galeri"
+          : "Akun admin";
       setFeedback({
         type: "success",
-        message: `${itemToDelete.type === "article" ? "Berita" : "Galeri"} berhasil dihapus!`,
+        message: `${label} berhasil dihapus!`,
       });
       setDeleteConfirmOpen(false);
       setItemToDelete(null);
@@ -346,8 +465,70 @@ export default function SuperAdminDashboard() {
     }
   };
 
+  // Handle Terminate Session (Super Admin only)
+  const handleTerminateSession = async (sessionId: string) => {
+    setFormLoading(true);
+    try {
+      const { error } = await supabase
+        .from("admin_sessions")
+        .update({ is_active: false, logout_at: new Date().toISOString() })
+        .eq("id", sessionId);
+
+      if (error) throw error;
+      setFeedback({ type: "success", message: "Session admin berhasil dihentikan." });
+      fetchData();
+    } catch (err: any) {
+      setFeedback({ type: "error", message: "Gagal menghentikan session: " + err.message });
+    } finally {
+      setFormLoading(false);
+    }
+  };
+
+  // Handle Save Admin User (Create / Update)
+  const handleSaveUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormLoading(true);
+    setFeedback(null);
+
+    try {
+      const payload = {
+        nama: userForm.nama.trim(),
+        email: userForm.email.trim().toLowerCase(),
+        password: userForm.password,
+        role: userForm.role,
+      };
+
+      if (userForm.id) {
+        const { error } = await supabase.from("user").update(payload).eq("id", userForm.id);
+        if (error) throw error;
+        setFeedback({ type: "success", message: "Akun admin berhasil diperbarui!" });
+      } else {
+        const { error } = await supabase.from("user").insert([payload]);
+        if (error) throw error;
+        setFeedback({ type: "success", message: "Akun admin baru berhasil ditambahkan!" });
+      }
+
+      setUserModalOpen(false);
+      fetchData();
+    } catch (err: any) {
+      setFeedback({ type: "error", message: "Gagal menyimpan akun admin: " + err.message });
+    } finally {
+      setFormLoading(false);
+    }
+  };
+
   // Handle Logout
   const handleLogout = async () => {
+    const sessionToken = localStorage.getItem("admin_session_token");
+    if (sessionToken) {
+      await supabase
+        .from("admin_sessions")
+        .update({ is_active: false, logout_at: new Date().toISOString() })
+        .eq("token_hash", sessionToken);
+    }
+    localStorage.removeItem("super_admin_login_at");
+    localStorage.removeItem("admin_session_token");
+    localStorage.removeItem("admin_session_user");
     await supabase.auth.signOut();
     router.push("/");
   };
@@ -388,8 +569,8 @@ export default function SuperAdminDashboard() {
                 <span className="font-extrabold text-sm sm:text-base text-white tracking-wide">
                   SANSIDAM JAYA
                 </span>
-                <span className="text-[10px] bg-[#C40000] text-white font-bold px-2 py-0.5 rounded">
-                  SUPER ADMIN
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${userRole === "super-admin" ? "bg-[#C40000] text-white" : "bg-[#03A9F4] text-black"}`}>
+                  {userRole === "super-admin" ? "SUPER ADMIN" : "ADMIN"}
                 </span>
               </div>
               <p className="text-xs text-gray-400">Portal Pengelolaan Konten Website Resmi</p>
@@ -398,7 +579,7 @@ export default function SuperAdminDashboard() {
 
           <div className="flex items-center gap-4 text-xs">
             <span className="hidden sm:inline text-gray-400">
-              Masuk sebagai: <strong className="text-white">{user?.email}</strong>
+              Masuk sebagai: <strong className="text-white">{userName || user?.email}</strong>
             </span>
             <Link
               href="/"
@@ -454,35 +635,51 @@ export default function SuperAdminDashboard() {
           </div>
 
           <div className="flex items-center gap-3">
-            <button
-              onClick={() => {
-                if (activeTab === "articles") {
-                  setArticleForm({
-                    title: "",
-                    slug: "",
-                    category: "Kegiatan",
-                    excerpt: "",
-                    content: "",
-                    image: "",
-                    featured: false,
-                  });
-                  setArticleModalOpen(true);
-                } else {
-                  setGalleryForm({
-                    title: "",
-                    category: "Kegiatan Resmi",
-                    year: new Date().getFullYear().toString(),
-                    image: "",
-                    caption: "",
-                  });
-                  setGalleryModalOpen(true);
-                }
-              }}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#C40000] hover:bg-[#a30000] text-white font-semibold text-xs sm:text-sm shadow-lg shadow-red-950/50 transition-all active:scale-[0.98]"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{activeTab === "articles" ? "Tambah Berita Baru" : "Tambah Foto Galeri"}</span>
-            </button>
+            {activeTab !== "sessions" && (
+              <button
+                onClick={() => {
+                  if (activeTab === "articles") {
+                    setArticleForm({
+                      title: "",
+                      slug: "",
+                      category: "Kegiatan",
+                      excerpt: "",
+                      content: "",
+                      image: "",
+                      featured: false,
+                    });
+                    setArticleModalOpen(true);
+                  } else if (activeTab === "galleries") {
+                    setGalleryForm({
+                      title: "",
+                      category: "Kegiatan Resmi",
+                      year: new Date().getFullYear().toString(),
+                      image: "",
+                      caption: "",
+                    });
+                    setGalleryModalOpen(true);
+                  } else if (activeTab === "users") {
+                    setUserForm({
+                      nama: "",
+                      email: "",
+                      password: "",
+                      role: "admin",
+                    });
+                    setUserModalOpen(true);
+                  }
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#C40000] hover:bg-[#a30000] text-white font-semibold text-xs sm:text-sm shadow-lg shadow-red-950/50 transition-all active:scale-[0.98]"
+              >
+                <Plus className="w-4 h-4" />
+                <span>
+                  {activeTab === "articles"
+                    ? "Tambah Berita Baru"
+                    : activeTab === "galleries"
+                    ? "Tambah Foto Galeri"
+                    : "Tambah Akun Admin"}
+                </span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -512,6 +709,34 @@ export default function SuperAdminDashboard() {
               <ImageIcon className="w-4 h-4" />
               <span>Galeri Foto ({galleries.length})</span>
             </button>
+
+            {userRole === "super-admin" && (
+              <>
+                <button
+                  onClick={() => setActiveTab("sessions")}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+                    activeTab === "sessions"
+                      ? "bg-amber-500 text-black shadow-md shadow-amber-950/40"
+                      : "bg-[#141E33] text-gray-300 hover:bg-[#1A263D] hover:text-white"
+                  }`}
+                >
+                  <Activity className="w-4 h-4" />
+                  <span>Riwayat Login ({sessions.length})</span>
+                </button>
+
+                <button
+                  onClick={() => setActiveTab("users")}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+                    activeTab === "users"
+                      ? "bg-emerald-500 text-black shadow-md shadow-emerald-950/40"
+                      : "bg-[#141E33] text-gray-300 hover:bg-[#1A263D] hover:text-white"
+                  }`}
+                >
+                  <Users className="w-4 h-4" />
+                  <span>Kelola Admin ({adminUsers.length})</span>
+                </button>
+              </>
+            )}
           </div>
 
           <div className="relative w-full sm:w-64">
@@ -732,7 +957,264 @@ export default function SuperAdminDashboard() {
             </div>
           </div>
         )}
+
+        {/* TABLE 3: RIWAYAT LOGIN & SESSION ADMIN (SUPER ADMIN ONLY) */}
+        {activeTab === "sessions" && userRole === "super-admin" && (
+          <div className="bg-[#0e1726] border border-[#1E293B] rounded-2xl overflow-hidden shadow-xl">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs sm:text-sm text-gray-300">
+                <thead className="bg-[#070C16] text-gray-400 uppercase text-[11px] tracking-wider border-b border-[#1E293B]">
+                  <tr>
+                    <th className="py-3.5 px-4">Akun & Role</th>
+                    <th className="py-3.5 px-4">Status</th>
+                    <th className="py-3.5 px-4">Waktu Login</th>
+                    <th className="py-3.5 px-4 hidden md:table-cell">Kadaluarsa</th>
+                    <th className="py-3.5 px-4 text-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1A263D]">
+                  {sessions.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-12 text-center text-gray-400">
+                        Belum ada riwayat login admin.
+                      </td>
+                    </tr>
+                  ) : (
+                    sessions
+                      .filter(
+                        (s) =>
+                          s.user_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                          s.user_email?.toLowerCase().includes(searchTerm.toLowerCase())
+                      )
+                      .map((sess) => {
+                        const isExpired = new Date(sess.expires_at).getTime() <= Date.now();
+                        const activeNow = sess.is_active && !isExpired;
+                        return (
+                          <tr key={sess.id} className="hover:bg-[#131E33] transition-colors">
+                            <td className="py-3 px-4">
+                              <p className="font-bold text-white">{sess.user_name || "-"}</p>
+                              <p className="text-[11px] text-gray-400">{sess.user_email}</p>
+                              <span
+                                className={`inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold ${
+                                  sess.user_role === "super-admin"
+                                    ? "bg-[#C40000]/20 text-red-300 border border-[#C40000]/40"
+                                    : "bg-[#03A9F4]/20 text-[#03A9F4] border border-[#03A9F4]/40"
+                                }`}
+                              >
+                                {sess.user_role}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              {activeNow ? (
+                                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                                  Aktif
+                                </span>
+                              ) : (
+                                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-gray-700/50 text-gray-400 border border-gray-600">
+                                  {sess.logout_at ? "Dihentikan / Logout" : "Kadaluarsa"}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap text-xs text-gray-400">
+                              {new Date(sess.login_at).toLocaleString("id-ID")}
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap text-xs text-gray-400 hidden md:table-cell">
+                              {new Date(sess.expires_at).toLocaleString("id-ID")}
+                            </td>
+                            <td className="py-3 px-4 text-center">
+                              {activeNow ? (
+                                <button
+                                  onClick={() => handleTerminateSession(sess.id)}
+                                  disabled={formLoading}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-950/70 hover:bg-red-900 text-red-200 text-xs font-semibold border border-red-700/50 transition-colors"
+                                  title="Hentikan Session Ini"
+                                >
+                                  <PowerOff className="w-3.5 h-3.5" />
+                                  <span>Hentikan</span>
+                                </button>
+                              ) : (
+                                <span className="text-xs text-gray-500">-</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* TABLE 4: KELOLA AKUN ADMIN (SUPER ADMIN ONLY) */}
+        {activeTab === "users" && userRole === "super-admin" && (
+          <div className="bg-[#0e1726] border border-[#1E293B] rounded-2xl overflow-hidden shadow-xl">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs sm:text-sm text-gray-300">
+                <thead className="bg-[#070C16] text-gray-400 uppercase text-[11px] tracking-wider border-b border-[#1E293B]">
+                  <tr>
+                    <th className="py-3.5 px-4">ID</th>
+                    <th className="py-3.5 px-4">Nama Akun</th>
+                    <th className="py-3.5 px-4">Email (OTP)</th>
+                    <th className="py-3.5 px-4">Role</th>
+                    <th className="py-3.5 px-4 text-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1A263D]">
+                  {adminUsers.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-12 text-center text-gray-400">
+                        Belum ada data akun admin.
+                      </td>
+                    </tr>
+                  ) : (
+                    adminUsers
+                      .filter(
+                        (u) =>
+                          u.nama.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                          u.email.toLowerCase().includes(searchTerm.toLowerCase())
+                      )
+                      .map((u) => (
+                        <tr key={u.id} className="hover:bg-[#131E33] transition-colors">
+                          <td className="py-3 px-4 font-mono text-xs text-gray-400">{u.id}</td>
+                          <td className="py-3 px-4 font-bold text-white">{u.nama}</td>
+                          <td className="py-3 px-4 text-xs text-gray-300">{u.email}</td>
+                          <td className="py-3 px-4">
+                            <span
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                u.role === "super-admin"
+                                  ? "bg-[#C40000]/20 text-red-300 border border-[#C40000]/40"
+                                  : "bg-[#03A9F4]/20 text-[#03A9F4] border border-[#03A9F4]/40"
+                              }`}
+                            >
+                              {u.role}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-center">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                onClick={() => {
+                                  setUserForm({
+                                    id: u.id,
+                                    nama: u.nama,
+                                    email: u.email,
+                                    password: u.password || "",
+                                    role: u.role,
+                                  });
+                                  setUserModalOpen(true);
+                                }}
+                                className="p-1.5 rounded-lg bg-[#14213d] hover:bg-[#1f325c] text-[#03A9F4] transition-colors"
+                                title="Edit Akun / Ganti Password"
+                              >
+                                <Edit className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setItemToDelete({ id: u.id, type: "user", title: u.nama });
+                                  setDeleteConfirmOpen(true);
+                                }}
+                                className="p-1.5 rounded-lg bg-red-950/60 hover:bg-red-900 text-red-300 transition-colors"
+                                title="Hapus Akun"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </main>
+
+      {/* MODAL 3: FORM TAMBAH / EDIT AKUN ADMIN */}
+      {userModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-[#0B1220] border border-gray-700 rounded-2xl w-full max-w-md p-6 text-white shadow-2xl relative">
+            <button
+              onClick={() => setUserModalOpen(false)}
+              className="absolute top-4 right-4 text-gray-400 hover:text-white p-1 rounded-lg bg-gray-800/50"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <h3 className="text-lg font-bold mb-5 flex items-center gap-2">
+              <Users className="w-5 h-5 text-emerald-400" />
+              <span>{userForm.id ? "Edit Akun Admin" : "Tambah Akun Admin Baru"}</span>
+            </h3>
+
+            <form onSubmit={handleSaveUser} className="space-y-4 text-xs sm:text-sm">
+              <div>
+                <label className="block font-semibold text-gray-300 mb-1">Nama Akun (untuk Login)</label>
+                <input
+                  type="text"
+                  required
+                  value={userForm.nama}
+                  onChange={(e) => setUserForm({ ...userForm, nama: e.target.value })}
+                  placeholder="Contoh: Admin 1"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#141E33] border border-gray-700 text-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-gray-300 mb-1">Email (untuk Kode OTP)</label>
+                <input
+                  type="email"
+                  required
+                  value={userForm.email}
+                  onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
+                  placeholder="admin@gmail.com"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#141E33] border border-gray-700 text-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-gray-300 mb-1">Password</label>
+                <input
+                  type="text"
+                  required
+                  value={userForm.password}
+                  onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
+                  placeholder="Masukkan password akun"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#141E33] border border-gray-700 text-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-gray-300 mb-1">Role</label>
+                <select
+                  value={userForm.role}
+                  onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#141E33] border border-gray-700 text-white focus:outline-none focus:border-emerald-500"
+                >
+                  <option value="admin">admin</option>
+                  <option value="super-admin">super-admin</option>
+                </select>
+              </div>
+
+              <div className="pt-2 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setUserModalOpen(false)}
+                  className="px-4 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={formLoading}
+                  className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50"
+                >
+                  {formLoading ? "Menyimpan..." : "Simpan Akun"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* MODAL 1: FORM TAMBAH / EDIT BERITA */}
       {articleModalOpen && (
