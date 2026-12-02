@@ -47,6 +47,7 @@ export interface GalleryRecord {
   year: string;
   image: string;
   caption: string;
+  created_at?: string;
 }
 
 export interface AdminSessionRecord {
@@ -79,6 +80,8 @@ export default function SuperAdminDashboard() {
   const [user, setUser] = useState<any>(null);
   const [userRole, setUserRole] = useState<string>("admin");
   const [userName, setUserName] = useState<string>("");
+  const [currentSessionToken, setCurrentSessionToken] = useState<string | null>(null);
+  const [sessionFilter, setSessionFilter] = useState<"all" | "active" | "history">("all");
   const [checkingAuth, setCheckingAuth] = useState(true);
 
   // Active Tab: 'articles' | 'galleries' | 'sessions' | 'users'
@@ -244,6 +247,7 @@ export default function SuperAdminDashboard() {
         setUser(data.session.user);
         setUserRole(resolvedRole);
         setUserName(resolvedName);
+        setCurrentSessionToken(sessionToken);
         setCheckingAuth(false);
         fetchData(resolvedRole);
       }
@@ -944,7 +948,7 @@ export default function SuperAdminDashboard() {
                     <th className="py-3.5 px-4">Foto</th>
                     <th className="py-3.5 px-4">Judul Dokumentasi</th>
                     <th className="py-3.5 px-4">Kategori</th>
-                    <th className="py-3.5 px-4">Tahun</th>
+                    <th className="py-3.5 px-4">Tanggal</th>
                     <th className="py-3.5 px-4 hidden md:table-cell">Keterangan</th>
                     <th className="py-3.5 px-4 text-center">Aksi</th>
                   </tr>
@@ -987,7 +991,21 @@ export default function SuperAdminDashboard() {
                             {gal.category}
                           </span>
                         </td>
-                        <td className="py-3 px-4 whitespace-nowrap font-mono text-xs">{gal.year}</td>
+                        <td className="py-3 px-4 whitespace-nowrap text-xs text-gray-300">
+                          {gal.year && /^\d{4}-\d{2}-\d{2}$/.test(gal.year)
+                            ? new Date(gal.year).toLocaleDateString("id-ID", {
+                                day: "numeric",
+                                month: "long",
+                                year: "numeric",
+                              })
+                            : gal.created_at
+                            ? new Date(gal.created_at).toLocaleDateString("id-ID", {
+                                day: "numeric",
+                                month: "long",
+                                year: "numeric",
+                              })
+                            : gal.year}
+                        </td>
                         <td className="py-3 px-4 hidden md:table-cell max-w-sm">
                           <p className="text-gray-400 line-clamp-2 text-xs">{gal.caption || "-"}</p>
                         </td>
@@ -1033,88 +1051,152 @@ export default function SuperAdminDashboard() {
 
         {/* TABLE 3: RIWAYAT LOGIN & SESSION ADMIN (SUPER ADMIN ONLY) */}
         {activeTab === "sessions" && userRole === "super-admin" && (
-          <div className="bg-[#0e1726] border border-[#1E293B] rounded-2xl overflow-hidden shadow-xl">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm text-gray-300">
-                <thead className="bg-[#070C16] text-gray-400 uppercase text-[11px] tracking-wider border-b border-[#1E293B]">
-                  <tr>
-                    <th className="py-3.5 px-4">Akun & Role</th>
-                    <th className="py-3.5 px-4">Status</th>
-                    <th className="py-3.5 px-4">Waktu Login</th>
-                    <th className="py-3.5 px-4 hidden md:table-cell">Kadaluarsa</th>
-                    <th className="py-3.5 px-4 text-center">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#1A263D]">
-                  {sessions.length === 0 ? (
+          <div className="space-y-4">
+            {/* Filter Sorting: Semua | Sedang Login | Riwayat */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => setSessionFilter("all")}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  sessionFilter === "all"
+                    ? "bg-amber-500 text-black"
+                    : "bg-[#141E33] text-gray-300 hover:bg-[#1A263D]"
+                }`}
+              >
+                Semua ({sessions.length})
+              </button>
+              <button
+                onClick={() => setSessionFilter("active")}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  sessionFilter === "active"
+                    ? "bg-emerald-500 text-black"
+                    : "bg-[#141E33] text-gray-300 hover:bg-[#1A263D]"
+                }`}
+              >
+                Sedang Login ({sessions.filter((s) => s.is_active && new Date(s.expires_at).getTime() > Date.now()).length})
+              </button>
+              <button
+                onClick={() => setSessionFilter("history")}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  sessionFilter === "history"
+                    ? "bg-gray-500 text-white"
+                    : "bg-[#141E33] text-gray-300 hover:bg-[#1A263D]"
+                }`}
+              >
+                Riwayat ({sessions.filter((s) => !s.is_active || new Date(s.expires_at).getTime() <= Date.now()).length})
+              </button>
+            </div>
+
+            <div className="bg-[#0e1726] border border-[#1E293B] rounded-2xl overflow-hidden shadow-xl">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs sm:text-sm text-gray-300">
+                  <thead className="bg-[#070C16] text-gray-400 uppercase text-[11px] tracking-wider border-b border-[#1E293B]">
                     <tr>
-                      <td colSpan={5} className="py-12 text-center text-gray-400">
-                        Belum ada riwayat login admin.
-                      </td>
+                      <th className="py-3.5 px-4">Akun & Role</th>
+                      <th className="py-3.5 px-4">Status</th>
+                      <th className="py-3.5 px-4">Waktu Login</th>
+                      <th className="py-3.5 px-4 hidden md:table-cell">Kadaluarsa</th>
+                      <th className="py-3.5 px-4 text-center">Aksi</th>
                     </tr>
-                  ) : (
-                    sessions
-                      .filter(
-                        (s) =>
-                          s.user_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          s.user_email?.toLowerCase().includes(searchTerm.toLowerCase())
-                      )
-                      .map((sess) => {
-                        const isExpired = new Date(sess.expires_at).getTime() <= Date.now();
-                        const activeNow = sess.is_active && !isExpired;
-                        return (
-                          <tr key={sess.id} className="hover:bg-[#131E33] transition-colors">
-                            <td className="py-3 px-4">
-                              <p className="font-bold text-white">{sess.user_name || "-"}</p>
-                              <p className="text-[11px] text-gray-400">{sess.user_email}</p>
-                              <span
-                                className={`inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold ${
-                                  sess.user_role === "super-admin"
-                                    ? "bg-[#C40000]/20 text-red-300 border border-[#C40000]/40"
-                                    : "bg-[#03A9F4]/20 text-[#03A9F4] border border-[#03A9F4]/40"
-                                }`}
-                              >
-                                {sess.user_role}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4 whitespace-nowrap">
-                              {activeNow ? (
-                                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                                  Aktif
-                                </span>
-                              ) : (
-                                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-gray-700/50 text-gray-400 border border-gray-600">
-                                  {sess.logout_at ? "Dihentikan / Logout" : "Kadaluarsa"}
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-3 px-4 whitespace-nowrap text-xs text-gray-400">
-                              {new Date(sess.login_at).toLocaleString("id-ID")}
-                            </td>
-                            <td className="py-3 px-4 whitespace-nowrap text-xs text-gray-400 hidden md:table-cell">
-                              {new Date(sess.expires_at).toLocaleString("id-ID")}
-                            </td>
-                            <td className="py-3 px-4 text-center">
-                              {activeNow ? (
-                                <button
-                                  onClick={() => handleTerminateSession(sess.id)}
-                                  disabled={formLoading}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-950/70 hover:bg-red-900 text-red-200 text-xs font-semibold border border-red-700/50 transition-colors"
-                                  title="Hentikan Session Ini"
+                  </thead>
+                  <tbody className="divide-y divide-[#1A263D]">
+                    {sessions.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-12 text-center text-gray-400">
+                          Belum ada riwayat login admin.
+                        </td>
+                      </tr>
+                    ) : (
+                      [...sessions]
+                        .filter((s) => {
+                          const matchesSearch =
+                            s.user_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                            s.user_email?.toLowerCase().includes(searchTerm.toLowerCase());
+                          if (!matchesSearch) return false;
+                          const isExpired = new Date(s.expires_at).getTime() <= Date.now();
+                          const activeNow = s.is_active && !isExpired;
+                          if (sessionFilter === "active") return activeNow;
+                          if (sessionFilter === "history") return !activeNow;
+                          return true;
+                        })
+                        .sort((a, b) => {
+                          const aIsSelf = currentSessionToken && a.token_hash === currentSessionToken ? 1 : 0;
+                          const bIsSelf = currentSessionToken && b.token_hash === currentSessionToken ? 1 : 0;
+                          return bIsSelf - aIsSelf;
+                        })
+                        .map((sess) => {
+                          const isExpired = new Date(sess.expires_at).getTime() <= Date.now();
+                          const activeNow = sess.is_active && !isExpired;
+                          const isSelf = Boolean(currentSessionToken && sess.token_hash === currentSessionToken);
+                          return (
+                            <tr
+                              key={sess.id}
+                              className={`transition-colors ${
+                                isSelf
+                                  ? "bg-emerald-950/40 hover:bg-emerald-950/60 border-l-4 border-l-emerald-400"
+                                  : "hover:bg-[#131E33]"
+                              }`}
+                            >
+                              <td className="py-3 px-4">
+                                <div className="flex items-center gap-2">
+                                  <p className="font-bold text-white">{sess.user_name || "-"}</p>
+                                  {isSelf && (
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500 text-black">
+                                      Sesi Anda
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-gray-400">{sess.user_email}</p>
+                                <span
+                                  className={`inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold ${
+                                    sess.user_role === "super-admin"
+                                      ? "bg-[#C40000]/20 text-red-300 border border-[#C40000]/40"
+                                      : "bg-[#03A9F4]/20 text-[#03A9F4] border border-[#03A9F4]/40"
+                                  }`}
                                 >
-                                  <PowerOff className="w-3.5 h-3.5" />
-                                  <span>Hentikan</span>
-                                </button>
-                              ) : (
-                                <span className="text-xs text-gray-500">-</span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })
-                  )}
-                </tbody>
-              </table>
+                                  {sess.user_role}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                {activeNow ? (
+                                  <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                                    Aktif
+                                  </span>
+                                ) : (
+                                  <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-gray-700/50 text-gray-400 border border-gray-600">
+                                    {sess.logout_at ? "Dihentikan / Logout" : "Kadaluarsa"}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap text-xs text-gray-400">
+                                {new Date(sess.login_at).toLocaleString("id-ID")}
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap text-xs text-gray-400 hidden md:table-cell">
+                                {new Date(sess.expires_at).toLocaleString("id-ID")}
+                              </td>
+                              <td className="py-3 px-4 text-center">
+                                {isSelf ? (
+                                  <span className="text-[11px] font-semibold text-emerald-400">Sedang Digunakan</span>
+                                ) : activeNow ? (
+                                  <button
+                                    onClick={() => handleTerminateSession(sess.id)}
+                                    disabled={formLoading}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-950/70 hover:bg-red-900 text-red-200 text-xs font-semibold border border-red-700/50 transition-colors"
+                                    title="Hentikan Session Ini"
+                                  >
+                                    <PowerOff className="w-3.5 h-3.5" />
+                                    <span>Hentikan</span>
+                                  </button>
+                                ) : (
+                                  <span className="text-xs text-gray-500">-</span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}
@@ -1515,13 +1597,12 @@ export default function SuperAdminDashboard() {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-gray-300 mb-1">Tahun Kegiatan</label>
+                  <label className="block font-semibold text-gray-300 mb-1">Tanggal Kegiatan</label>
                   <input
-                    type="text"
+                    type="date"
                     required
                     value={galleryForm.year}
                     onChange={(e) => setGalleryForm({ ...galleryForm, year: e.target.value })}
-                    placeholder="2026"
                     className="w-full px-3.5 py-2.5 rounded-lg bg-[#141E33] border border-gray-700 text-white font-mono focus:outline-none focus:border-[#03A9F4]"
                   />
                 </div>
