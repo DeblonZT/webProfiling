@@ -176,7 +176,7 @@ export default function SuperAdminDashboard() {
 
       if (sessionToken && data.session) {
         const { data: dbSession, error: dbErr } = await supabase
-          .from("admin_sessions")
+          .from("tracking_sessions")
           .select("is_active, expires_at, user_role, user_name")
           .eq("token_hash", sessionToken)
           .maybeSingle();
@@ -189,7 +189,7 @@ export default function SuperAdminDashboard() {
             resolvedName = dbSession.user_name || "";
             // Update last_seen_at
             await supabase
-              .from("admin_sessions")
+              .from("tracking_sessions")
               .update({ last_seen_at: new Date().toISOString() })
               .eq("token_hash", sessionToken);
           }
@@ -206,7 +206,7 @@ export default function SuperAdminDashboard() {
           }
           resolvedName = fallbackName;
           resolvedRole = fallbackRole;
-          const { error: insertErr } = await supabase.from("admin_sessions").insert([
+          const { error: insertErr } = await supabase.from("tracking_sessions").insert([
             {
               token_hash: sessionToken,
               user_email: data.session.user?.email || "",
@@ -217,7 +217,6 @@ export default function SuperAdminDashboard() {
               last_seen_at: new Date().toISOString(),
               expires_at: new Date(Number(loginAtStr || Date.now()) + SESSION_DURATION_MS).toISOString(),
               user_agent: typeof navigator !== "undefined" ? navigator.userAgent : "unknown",
-              ip_address: "client",
             },
           ]);
           if (insertErr) {
@@ -270,7 +269,7 @@ export default function SuperAdminDashboard() {
 
     const refreshSessions = async () => {
       const { data, error } = await supabase
-        .from("admin_sessions")
+        .from("tracking_sessions")
         .select("*")
         .order("login_at", { ascending: false });
       if (error) {
@@ -300,7 +299,7 @@ export default function SuperAdminDashboard() {
 
       if (activeRole === "super-admin") {
         const [sessRes, usersRes] = await Promise.all([
-          supabase.from("admin_sessions").select("*").order("login_at", { ascending: false }),
+          supabase.from("tracking_sessions").select("*").order("login_at", { ascending: false }),
           supabase.from("user").select("id, nama, role, email, password").order("id", { ascending: true }),
         ]);
         if (sessRes.data) setSessions(sessRes.data as AdminSessionRecord[]);
@@ -521,7 +520,7 @@ export default function SuperAdminDashboard() {
     setFormLoading(true);
     try {
       const { error } = await supabase
-        .from("admin_sessions")
+        .from("tracking_sessions")
         .update({ is_active: false, logout_at: new Date().toISOString() })
         .eq("id", sessionId);
 
@@ -596,7 +595,7 @@ export default function SuperAdminDashboard() {
     const sessionToken = localStorage.getItem("admin_session_token");
     if (sessionToken) {
       await supabase
-        .from("admin_sessions")
+        .from("tracking_sessions")
         .update({ is_active: false, logout_at: new Date().toISOString() })
         .eq("token_hash", sessionToken);
     }

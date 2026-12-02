@@ -54,7 +54,7 @@ export default function SuperAdminModal() {
         if (isWithin72Hours && sessionToken) {
           const { data: authData } = await supabase.auth.getSession();
           const { data: dbSession } = await supabase
-            .from("admin_sessions")
+            .from("tracking_sessions")
             .select("is_active, expires_at")
             .eq("token_hash", sessionToken)
             .maybeSingle();
@@ -284,8 +284,8 @@ export default function SuperAdminModal() {
         const sessionToken = crypto.randomUUID();
         const expiresAt = new Date(now + SESSION_DURATION_MS).toISOString();
 
-        // Catat riwayat login ke tabel admin_sessions
-        await supabase.from("admin_sessions").insert([
+        // Catat riwayat login ke tabel tracking_sessions
+        await supabase.from("tracking_sessions").insert([
           {
             token_hash: sessionToken,
             user_email: matchedUser.email,
@@ -296,7 +296,6 @@ export default function SuperAdminModal() {
             last_seen_at: new Date(now).toISOString(),
             expires_at: expiresAt,
             user_agent: typeof navigator !== "undefined" ? navigator.userAgent : "unknown",
-            ip_address: "client",
           },
         ]);
 
