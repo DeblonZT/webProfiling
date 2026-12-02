@@ -162,10 +162,11 @@ export default function SuperAdminModal() {
       const cleanEmail = userRecord.email.trim().toLowerCase();
 
       // Send OTP to user's registered email via Supabase Auth
+      // shouldCreateUser: true agar akun baru yang dibuat Super Admin otomatis terdaftar di Supabase Auth
       const { error } = await supabase.auth.signInWithOtp({
         email: cleanEmail,
         options: {
-          shouldCreateUser: false,
+          shouldCreateUser: true,
         },
       });
 

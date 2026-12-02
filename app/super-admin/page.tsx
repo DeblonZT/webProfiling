@@ -174,7 +174,7 @@ export default function SuperAdminDashboard() {
       let resolvedRole = "admin";
       let resolvedName = "";
 
-      if (sessionToken) {
+      if (sessionToken && data.session) {
         const { data: dbSession, error: dbErr } = await supabase
           .from("admin_sessions")
           .select("is_active, expires_at, user_role, user_name")
@@ -193,6 +193,33 @@ export default function SuperAdminDashboard() {
               .update({ last_seen_at: new Date().toISOString() })
               .eq("token_hash", sessionToken);
           }
+        } else if (!dbErr && !dbSession) {
+          // Jika belum tercatat di admin_sessions (misal login sebelum tabel siap), daftarkan sekarang
+          let fallbackName = data.session.user?.email || "Admin";
+          let fallbackRole = "admin";
+          if (sessionUserStr) {
+            try {
+              const parsed = JSON.parse(sessionUserStr);
+              fallbackName = parsed.nama || fallbackName;
+              fallbackRole = parsed.role || fallbackRole;
+            } catch {}
+          }
+          resolvedName = fallbackName;
+          resolvedRole = fallbackRole;
+          await supabase.from("admin_sessions").insert([
+            {
+              token_hash: sessionToken,
+              user_email: data.session.user?.email || "",
+              user_name: fallbackName,
+              user_role: fallbackRole,
+              is_active: true,
+              login_at: new Date(Number(loginAtStr || Date.now())).toISOString(),
+              last_seen_at: new Date().toISOString(),
+              expires_at: new Date(Number(loginAtStr || Date.now()) + SESSION_DURATION_MS).toISOString(),
+              user_agent: typeof navigator !== "undefined" ? navigator.userAgent : "unknown",
+              ip_address: "client",
+            },
+          ]);
         }
       }
 
@@ -233,6 +260,22 @@ export default function SuperAdminDashboard() {
       authListener.subscription.unsubscribe();
     };
   }, [router]);
+
+  // Auto-refresh khusus tabel Tracking Session setiap 15 detik
+  useEffect(() => {
+    if (activeTab !== "sessions" || userRole !== "super-admin") return;
+
+    const refreshSessions = async () => {
+      const { data } = await supabase
+        .from("admin_sessions")
+        .select("*")
+        .order("login_at", { ascending: false });
+      if (data) setSessions(data as AdminSessionRecord[]);
+    };
+
+    const intervalId = setInterval(refreshSessions, 15000);
+    return () => clearInterval(intervalId);
+  }, [activeTab, userRole]);
 
   // 2. Fetch Data from Supabase
   const fetchData = async (roleOverride?: string) => {
@@ -491,12 +534,35 @@ export default function SuperAdminDashboard() {
     setFeedback(null);
 
     try {
+      const cleanEmail = userForm.email.trim().toLowerCase();
       const payload = {
         nama: userForm.nama.trim(),
-        email: userForm.email.trim().toLowerCase(),
+        email: cleanEmail,
         password: userForm.password,
         role: userForm.role,
       };
+
+      // Validasi email harus unik (tidak boleh ada 2 akun dengan email yang sama)
+      let dupQuery = supabase
+        .from("user")
+        .select("id")
+        .ilike("email", cleanEmail);
+
+      if (userForm.id) {
+        dupQuery = dupQuery.neq("id", userForm.id);
+      }
+
+      const { data: existingUsers, error: dupError } = await dupQuery;
+      if (dupError) throw dupError;
+
+      if (existingUsers && existingUsers.length > 0) {
+        setFeedback({
+          type: "error",
+          message: `Email "${cleanEmail}" sudah terdaftar pada akun lain. Gunakan email yang unik.`,
+        });
+        setFormLoading(false);
+        return;
+      }
 
       if (userForm.id) {
         const { error } = await supabase.from("user").update(payload).eq("id", userForm.id);
@@ -721,7 +787,7 @@ export default function SuperAdminDashboard() {
                   }`}
                 >
                   <Activity className="w-4 h-4" />
-                  <span>Riwayat Login ({sessions.length})</span>
+                  <span>Tracking Session ({sessions.filter((s) => s.is_active && new Date(s.expires_at).getTime() > Date.now()).length})</span>
                 </button>
 
                 <button
