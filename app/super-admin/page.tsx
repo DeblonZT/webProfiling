@@ -206,7 +206,7 @@ export default function SuperAdminDashboard() {
           }
           resolvedName = fallbackName;
           resolvedRole = fallbackRole;
-          await supabase.from("admin_sessions").insert([
+          const { error: insertErr } = await supabase.from("admin_sessions").insert([
             {
               token_hash: sessionToken,
               user_email: data.session.user?.email || "",
@@ -220,6 +220,9 @@ export default function SuperAdminDashboard() {
               ip_address: "client",
             },
           ]);
+          if (insertErr) {
+            setFeedback({ type: "error", message: "Gagal mencatat session ke database: " + insertErr.message });
+          }
         }
       }
 
@@ -261,18 +264,23 @@ export default function SuperAdminDashboard() {
     };
   }, [router]);
 
-  // Auto-refresh khusus tabel Tracking Session setiap 15 detik
+  // Auto-refresh khusus tabel Tracking Session setiap 15 detik (dan langsung fetch saat tab dibuka)
   useEffect(() => {
     if (activeTab !== "sessions" || userRole !== "super-admin") return;
 
     const refreshSessions = async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("admin_sessions")
         .select("*")
         .order("login_at", { ascending: false });
-      if (data) setSessions(data as AdminSessionRecord[]);
+      if (error) {
+        setFeedback({ type: "error", message: "Gagal memuat Tracking Session: " + error.message });
+      } else if (data) {
+        setSessions(data as AdminSessionRecord[]);
+      }
     };
 
+    refreshSessions();
     const intervalId = setInterval(refreshSessions, 15000);
     return () => clearInterval(intervalId);
   }, [activeTab, userRole]);
