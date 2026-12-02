@@ -13,30 +13,34 @@ import {
   CheckCircle,
 } from "lucide-react";
 import { leaderData, articlesData, Article } from "@/data/siteData";
-import { getArticles } from "@/lib/dataService";
+import { getArticles, getHeroSlides } from "@/lib/dataService";
 import BannerSlideshow from "@/components/BannerSlideshow";
+
+const defaultHeroSlides = [
+  { src: "/images/slide 1.png", alt: "Sansidam Jaya Slide 1" },
+  { src: "/images/slide 2.jpg", alt: "Sansidam Jaya Slide 2" },
+  { src: "/images/slide 3.png", alt: "Sansidam Jaya Slide 3" },
+  { src: "/images/slide 4.jpg", alt: "Sansidam Jaya Slide 4" },
+];
 
 export default function HomePage() {
   const [articles, setArticles] = useState<Article[]>(articlesData);
+  const [heroSlides, setHeroSlides] = useState<{ src: string; alt: string }[]>(defaultHeroSlides);
 
   useEffect(() => {
     async function load() {
-      const data = await getArticles();
+      const [data, slides] = await Promise.all([getArticles(), getHeroSlides()]);
       if (data && data.length > 0) {
         setArticles(data);
+      }
+      if (slides && slides.length > 0) {
+        setHeroSlides(slides);
       }
     }
     load();
   }, []);
 
   const latestArticles = articles.slice(0, 3);
-
-  const heroSlides = [
-    { src: "/images/slide 1.png", alt: "Sansidam Jaya Slide 1" },
-    { src: "/images/slide 2.jpg", alt: "Sansidam Jaya Slide 2" },
-    { src: "/images/slide 3.png", alt: "Sansidam Jaya Slide 3" },
-    { src: "/images/slide 4.jpg", alt: "Sansidam Jaya Slide 4" },
-  ];
 
   return (
     <div className="flex flex-col">

@@ -25,6 +25,7 @@ import {
   Users,
   Activity,
   PowerOff,
+  SlidersHorizontal,
 } from "lucide-react";
 import { supabase, sanitizeImageUrl } from "@/lib/supabase";
 
@@ -73,6 +74,14 @@ export interface AdminUserRecord {
   password?: string;
 }
 
+export interface HeroSlideRecord {
+  id: string;
+  title: string;
+  image: string;
+  sort_order: number;
+  created_at?: string;
+}
+
 export default function SuperAdminDashboard() {
   const router = useRouter();
 
@@ -84,12 +93,13 @@ export default function SuperAdminDashboard() {
   const [sessionFilter, setSessionFilter] = useState<"all" | "active" | "history">("all");
   const [checkingAuth, setCheckingAuth] = useState(true);
 
-  // Active Tab: 'articles' | 'galleries' | 'sessions' | 'users'
-  const [activeTab, setActiveTab] = useState<"articles" | "galleries" | "sessions" | "users">("articles");
+  // Active Tab: 'articles' | 'galleries' | 'hero' | 'sessions' | 'users'
+  const [activeTab, setActiveTab] = useState<"articles" | "galleries" | "hero" | "sessions" | "users">("articles");
 
   // Data states
   const [articles, setArticles] = useState<ArticleItem[]>([]);
   const [galleries, setGalleries] = useState<GalleryRecord[]>([]);
+  const [heroSlides, setHeroSlides] = useState<HeroSlideRecord[]>([]);
   const [sessions, setSessions] = useState<AdminSessionRecord[]>([]);
   const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
   const [loadingData, setLoadingData] = useState(false);
@@ -98,9 +108,23 @@ export default function SuperAdminDashboard() {
   // Modals
   const [articleModalOpen, setArticleModalOpen] = useState(false);
   const [galleryModalOpen, setGalleryModalOpen] = useState(false);
+  const [heroModalOpen, setHeroModalOpen] = useState(false);
   const [userModalOpen, setUserModalOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const [itemToDelete, setItemToDelete] = useState<{ id: string | number; type: "article" | "gallery" | "user"; title: string } | null>(null);
+  const [itemToDelete, setItemToDelete] = useState<{ id: string | number; type: "article" | "gallery" | "hero" | "user"; title: string } | null>(null);
+  const [sessionToTerminate, setSessionToTerminate] = useState<AdminSessionRecord | null>(null);
+
+  // Form states for Hero Slide
+  const [heroForm, setHeroForm] = useState<{
+    id?: string;
+    title: string;
+    image: string;
+    sort_order: number;
+  }>({
+    title: "",
+    image: "",
+    sort_order: 1,
+  });
 
   // Form states for Admin User
   const [userForm, setUserForm] = useState<{
@@ -293,13 +317,15 @@ export default function SuperAdminDashboard() {
     setLoadingData(true);
     const activeRole = roleOverride || userRole;
     try {
-      const [artRes, galRes] = await Promise.all([
+      const [artRes, galRes, heroRes] = await Promise.all([
         supabase.from("articles").select("*").order("published_at", { ascending: false }),
         supabase.from("galleries").select("*").order("created_at", { ascending: false }),
+        supabase.from("hero_slides").select("*").order("sort_order", { ascending: true }).order("created_at", { ascending: true }),
       ]);
 
       if (artRes.data) setArticles(artRes.data as ArticleItem[]);
       if (galRes.data) setGalleries(galRes.data as GalleryRecord[]);
+      if (heroRes.data) setHeroSlides(heroRes.data as HeroSlideRecord[]);
 
       if (activeRole === "super-admin") {
         const [sessRes, usersRes] = await Promise.all([
@@ -328,7 +354,7 @@ export default function SuperAdminDashboard() {
   };
 
   // Image Uploader Handler (Supports Supabase Storage 'media' bucket, with fallback to URL)
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, target: "article" | "gallery") => {
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, target: "article" | "gallery" | "hero") => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -350,8 +376,10 @@ export default function SuperAdminDashboard() {
         const validUrl = publicUrlData?.publicUrl || "";
         if (target === "article") {
           setArticleForm((prev) => ({ ...prev, image: validUrl }));
-        } else {
+        } else if (target === "gallery") {
           setGalleryForm((prev) => ({ ...prev, image: validUrl }));
+        } else {
+          setHeroForm((prev) => ({ ...prev, image: validUrl }));
         }
         setFeedback({ type: "success", message: "Foto berhasil diunggah ke Supabase Storage!" });
       } else {
@@ -362,8 +390,10 @@ export default function SuperAdminDashboard() {
           const base64String = reader.result as string;
           if (target === "article") {
             setArticleForm((prev) => ({ ...prev, image: base64String }));
-          } else {
+          } else if (target === "gallery") {
             setGalleryForm((prev) => ({ ...prev, image: base64String }));
+          } else {
+            setHeroForm((prev) => ({ ...prev, image: base64String }));
           }
           setFeedback({
             type: "success",
@@ -494,6 +524,8 @@ export default function SuperAdminDashboard() {
           ? "articles"
           : itemToDelete.type === "gallery"
           ? "galleries"
+          : itemToDelete.type === "hero"
+          ? "hero_slides"
           : "user";
       const { error } = await supabase.from(table).delete().eq("id", itemToDelete.id);
 
@@ -504,6 +536,8 @@ export default function SuperAdminDashboard() {
           ? "Berita"
           : itemToDelete.type === "gallery"
           ? "Galeri"
+          : itemToDelete.type === "hero"
+          ? "Slide Hero"
           : "Akun admin";
       setFeedback({
         type: "success",
@@ -514,6 +548,38 @@ export default function SuperAdminDashboard() {
       fetchData();
     } catch (err: any) {
       setFeedback({ type: "error", message: err.message || "Gagal menghapus data." });
+    } finally {
+      setFormLoading(false);
+    }
+  };
+
+  // Handle Save Hero Slide (Create / Update)
+  const handleSaveHero = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormLoading(true);
+    setFeedback(null);
+
+    try {
+      const payload = {
+        title: heroForm.title.trim(),
+        image: heroForm.image || "/images/slide 1.png",
+        sort_order: Number(heroForm.sort_order) || 1,
+      };
+
+      if (heroForm.id) {
+        const { error } = await supabase.from("hero_slides").update(payload).eq("id", heroForm.id);
+        if (error) throw error;
+        setFeedback({ type: "success", message: "Slide Hero berhasil diperbarui!" });
+      } else {
+        const { error } = await supabase.from("hero_slides").insert([payload]);
+        if (error) throw error;
+        setFeedback({ type: "success", message: "Slide Hero baru berhasil ditambahkan!" });
+      }
+
+      setHeroModalOpen(false);
+      fetchData();
+    } catch (err: any) {
+      setFeedback({ type: "error", message: "Gagal menyimpan Slide Hero: " + err.message });
     } finally {
       setFormLoading(false);
     }
@@ -735,6 +801,13 @@ export default function SuperAdminDashboard() {
                       caption: "",
                     });
                     setGalleryModalOpen(true);
+                  } else if (activeTab === "hero") {
+                    setHeroForm({
+                      title: "",
+                      image: "",
+                      sort_order: heroSlides.length + 1,
+                    });
+                    setHeroModalOpen(true);
                   } else if (activeTab === "users") {
                     setUserForm({
                       nama: "",
@@ -753,6 +826,8 @@ export default function SuperAdminDashboard() {
                     ? "Tambah Berita Baru"
                     : activeTab === "galleries"
                     ? "Tambah Foto Galeri"
+                    : activeTab === "hero"
+                    ? "Tambah Slide Hero"
                     : "Tambah Akun Admin"}
                 </span>
               </button>
@@ -785,6 +860,18 @@ export default function SuperAdminDashboard() {
             >
               <ImageIcon className="w-4 h-4" />
               <span>Galeri Foto ({galleries.length})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab("hero")}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+                activeTab === "hero"
+                  ? "bg-purple-500 text-white shadow-md shadow-purple-950/40"
+                  : "bg-[#141E33] text-gray-300 hover:bg-[#1A263D] hover:text-white"
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+              <span>Hero Banner ({heroSlides.length})</span>
             </button>
 
             {userRole === "super-admin" && (
@@ -820,7 +907,13 @@ export default function SuperAdminDashboard() {
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
             <input
               type="text"
-              placeholder={`Cari ${activeTab === "articles" ? "berita" : "galeri"}...`}
+              placeholder={`Cari ${
+                activeTab === "articles"
+                  ? "berita"
+                  : activeTab === "galleries"
+                    ? "galeri"
+                    : "Akun"
+              }...`}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-9 pr-4 py-2 rounded-lg bg-[#141E33] border border-gray-700 text-xs text-white placeholder-gray-400 focus:outline-none focus:border-[#C40000]"
@@ -1049,7 +1142,85 @@ export default function SuperAdminDashboard() {
           </div>
         )}
 
-        {/* TABLE 3: RIWAYAT LOGIN & SESSION ADMIN (SUPER ADMIN ONLY) */}
+        {/* TABLE 3: HERO BANNER SLIDESHOW */}
+        {activeTab === "hero" && (
+          <div className="bg-[#0e1726] border border-[#1E293B] rounded-2xl overflow-hidden shadow-xl">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs sm:text-sm text-gray-300">
+                <thead className="bg-[#070C16] text-gray-400 uppercase text-[11px] tracking-wider border-b border-[#1E293B]">
+                  <tr>
+                    <th className="py-3.5 px-4">Gambar</th>
+                    <th className="py-3.5 px-4">Judul / Alt</th>
+                    <th className="py-3.5 px-4">Urutan</th>
+                    <th className="py-3.5 px-4 text-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1A263D]">
+                  {heroSlides.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="py-12 text-center text-gray-400">
+                        Belum ada slide hero di database (menggunakan 4 gambar default). Klik &quot;Tambah Slide Hero&quot; untuk mengatur gambar beranda.
+                      </td>
+                    </tr>
+                  ) : (
+                    heroSlides
+                      .filter((h) => h.title.toLowerCase().includes(searchTerm.toLowerCase()))
+                      .map((slide) => (
+                        <tr key={slide.id} className="hover:bg-[#131E33] transition-colors">
+                          <td className="py-3 px-4">
+                            <div className="relative w-24 h-14 rounded-lg overflow-hidden bg-black/50 border border-gray-700 flex-shrink-0">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={slide.image || "/images/slide 1.png"}
+                                alt={slide.title}
+                                className="w-full h-full object-cover"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).src = "/images/slide 1.png";
+                                }}
+                              />
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 font-bold text-white">{slide.title}</td>
+                          <td className="py-3 px-4 font-mono text-xs text-purple-300">#{slide.sort_order}</td>
+                          <td className="py-3 px-4 text-center">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                onClick={() => {
+                                  setHeroForm({
+                                    id: slide.id,
+                                    title: slide.title,
+                                    image: slide.image,
+                                    sort_order: slide.sort_order,
+                                  });
+                                  setHeroModalOpen(true);
+                                }}
+                                className="p-1.5 rounded-lg bg-[#14213d] hover:bg-[#1f325c] text-[#03A9F4] transition-colors"
+                                title="Edit Slide Hero"
+                              >
+                                <Edit className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setItemToDelete({ id: slide.id, type: "hero", title: slide.title });
+                                  setDeleteConfirmOpen(true);
+                                }}
+                                className="p-1.5 rounded-lg bg-red-950/60 hover:bg-red-900 text-red-300 transition-colors"
+                                title="Hapus Slide Hero"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* TABLE 4: RIWAYAT LOGIN & SESSION ADMIN (SUPER ADMIN ONLY) */}
         {activeTab === "sessions" && userRole === "super-admin" && (
           <div className="space-y-4">
             {/* Filter Sorting: Semua | Sedang Login | Riwayat */}
@@ -1178,7 +1349,7 @@ export default function SuperAdminDashboard() {
                                   <span className="text-[11px] font-semibold text-emerald-400">Sedang Digunakan</span>
                                 ) : activeNow ? (
                                   <button
-                                    onClick={() => handleTerminateSession(sess.id)}
+                                    onClick={() => setSessionToTerminate(sess)}
                                     disabled={formLoading}
                                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-950/70 hover:bg-red-900 text-red-200 text-xs font-semibold border border-red-700/50 transition-colors"
                                     title="Hentikan Session Ini"
@@ -1284,6 +1455,163 @@ export default function SuperAdminDashboard() {
           </div>
         )}
       </main>
+
+      {/* MODAL: FORM TAMBAH / EDIT HERO SLIDE */}
+      {heroModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-[#0B1220] border border-gray-700 rounded-2xl w-full max-w-lg p-6 text-white shadow-2xl relative">
+            <button
+              onClick={() => setHeroModalOpen(false)}
+              className="absolute top-4 right-4 text-gray-400 hover:text-white p-1 rounded-lg bg-gray-800/50"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <h3 className="text-lg font-bold mb-5 flex items-center gap-2">
+              <SlidersHorizontal className="w-5 h-5 text-purple-400" />
+              <span>{heroForm.id ? "Edit Slide Hero Beranda" : "Tambah Slide Hero Beranda"}</span>
+            </h3>
+
+            <form onSubmit={handleSaveHero} className="space-y-4 text-xs sm:text-sm">
+              <div>
+                <label className="block font-semibold text-gray-300 mb-1">Judul / Keterangan Slide</label>
+                <input
+                  type="text"
+                  required
+                  value={heroForm.title}
+                  onChange={(e) => setHeroForm({ ...heroForm, title: e.target.value })}
+                  placeholder="Contoh: Upacara Pembukaan Latihan Siber"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#141E33] border border-gray-700 text-white focus:outline-none focus:border-purple-500"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-gray-300 mb-1">Urutan Tampil</label>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={heroForm.sort_order}
+                  onChange={(e) => setHeroForm({ ...heroForm, sort_order: Number(e.target.value) })}
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#141E33] border border-gray-700 text-white font-mono focus:outline-none focus:border-purple-500"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-gray-300 mb-1">Gambar Banner Hero</label>
+                <div className="flex flex-col sm:flex-row gap-4 items-start">
+                  <div className="relative w-32 h-20 rounded-xl border-2 border-dashed border-gray-600 bg-[#141E33] flex flex-col items-center justify-center overflow-hidden flex-shrink-0 group">
+                    {heroForm.image ? (
+                      <>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={heroForm.image}
+                          alt="Preview Hero"
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).src = "/images/slide 1.png";
+                          }}
+                        />
+                        <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                          <button
+                            type="button"
+                            onClick={() => setHeroForm((prev) => ({ ...prev, image: "" }))}
+                            className="p-1 rounded bg-red-600 text-white text-xs hover:bg-red-700"
+                            title="Hapus gambar"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex flex-col items-center justify-center p-2 text-center text-gray-500">
+                        <ImageIcon className="w-6 h-6 mb-1 text-gray-400" />
+                        <span className="text-[10px]">Preview</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex-1 w-full space-y-2.5">
+                    <label className="cursor-pointer inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#1A263D] hover:bg-[#233352] border border-gray-600 text-white font-medium text-xs transition-colors">
+                      <Upload className="w-4 h-4 text-purple-400" />
+                      <span>{uploadingImage ? "Mengunggah..." : "Upload File Gambar"}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        disabled={uploadingImage}
+                        onChange={(e) => handleImageUpload(e, "hero")}
+                      />
+                    </label>
+                    <input
+                      type="text"
+                      value={heroForm.image}
+                      onChange={(e) => setHeroForm({ ...heroForm, image: e.target.value })}
+                      placeholder="Atau masukkan URL gambar (https://... atau /images/slide 1.png)"
+                      className="w-full px-3 py-2 rounded-lg bg-[#141E33] border border-gray-700 text-white text-xs focus:outline-none focus:border-purple-500"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-2 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setHeroModalOpen(false)}
+                  className="px-4 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={formLoading || uploadingImage}
+                  className="px-5 py-2 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-semibold disabled:opacity-50"
+                >
+                  {formLoading ? "Menyimpan..." : "Simpan Slide"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL KONFIRMASI HENTIKAN SESSION */}
+      {sessionToTerminate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-[#0B1220] border border-red-800/60 rounded-2xl w-full max-w-md p-6 text-white shadow-2xl">
+            <div className="flex items-center gap-3 text-red-400 mb-3">
+              <PowerOff className="w-6 h-6" />
+              <h3 className="text-lg font-bold">Konfirmasi Hentikan Session</h3>
+            </div>
+            <p className="text-xs sm:text-sm text-gray-300 leading-relaxed mb-6">
+              Apakah Anda yakin ingin menghentikan session akun{" "}
+              <strong className="text-white">{sessionToTerminate.user_name}</strong> (
+              {sessionToTerminate.user_email})? Admin tersebut akan langsung keluar dari halaman admin.
+            </p>
+            <div className="flex justify-end gap-3 text-xs sm:text-sm">
+              <button
+                type="button"
+                onClick={() => setSessionToTerminate(null)}
+                className="px-4 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 font-semibold"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={formLoading}
+                onClick={async () => {
+                  const id = sessionToTerminate.id;
+                  setSessionToTerminate(null);
+                  await handleTerminateSession(id);
+                }}
+                className="px-5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold disabled:opacity-50"
+              >
+                {formLoading ? "Menghentikan..." : "Ya, Hentikan Session"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODAL 3: FORM TAMBAH / EDIT AKUN ADMIN */}
       {userModalOpen && (

@@ -87,3 +87,30 @@ export async function getGalleries(): Promise<GalleryItem[]> {
   }
   return galleryData;
 }
+
+export async function getHeroSlides(): Promise<{ src: string; alt: string }[]> {
+  const fallbackSlides = [
+    { src: "/images/slide 1.png", alt: "Sansidam Jaya Slide 1" },
+    { src: "/images/slide 2.jpg", alt: "Sansidam Jaya Slide 2" },
+    { src: "/images/slide 3.png", alt: "Sansidam Jaya Slide 3" },
+    { src: "/images/slide 4.jpg", alt: "Sansidam Jaya Slide 4" },
+  ];
+
+  try {
+    const { data, error } = await supabase
+      .from("hero_slides")
+      .select("title, image, sort_order")
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true });
+
+    if (!error && data && data.length > 0) {
+      return data.map((item: any) => ({
+        src: sanitizeImageUrl(item.image, "/images/slide 1.png"),
+        alt: item.title || "Sansidam Jaya Slide",
+      }));
+    }
+  } catch (err) {
+    console.error("Error reading hero_slides from Supabase, using local fallback:", err);
+  }
+  return fallbackSlides;
+}
