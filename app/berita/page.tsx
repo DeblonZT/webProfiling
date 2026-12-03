@@ -40,17 +40,18 @@ export default function BeritaPage() {
         {/* Grid Berita */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
           {articles.map((article) => (
-            <article
+            <Link
               key={article.slug}
-              className="bg-white rounded-[10px] overflow-hidden border border-[#E1E5E8] shadow-card shadow-card-hover flex flex-col justify-between"
+              href={`/berita/${article.slug}`}
+              className="group bg-white rounded-[10px] overflow-hidden border border-[#E1E5E8] shadow-card shadow-card-hover flex flex-col justify-between cursor-pointer transition-transform hover:-translate-y-1"
             >
               <div>
-                <div className="relative h-52 w-full bg-[#0B1220]">
+                <div className="relative h-52 w-full bg-[#0B1220] overflow-hidden">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={article.image}
                     alt={article.title}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     onError={(e) => {
                       (e.currentTarget as HTMLImageElement).src = "/images/berita-1.svg";
                     }}
@@ -66,8 +67,8 @@ export default function BeritaPage() {
                     <span>{article.date}</span>
                   </div>
 
-                  <h2 className="font-bold text-lg text-[#17252A] mb-3 leading-snug hover:text-[#026E9F] transition-colors">
-                    <Link href={`/berita/${article.slug}`}>{article.title}</Link>
+                  <h2 className="font-bold text-lg text-[#17252A] mb-3 leading-snug group-hover:text-[#026E9F] transition-colors">
+                    {article.title}
                   </h2>
 
                   <p className="text-xs sm:text-sm text-[#5B5668] line-clamp-3 leading-relaxed">
@@ -77,16 +78,13 @@ export default function BeritaPage() {
               </div>
 
               <div className="px-6 pb-6 pt-2 border-t border-gray-100 flex items-center justify-between">
-                <Link
-                  href={`/berita/${article.slug}`}
-                  className="text-xs font-semibold text-[#026E9F] hover:text-[#0B1220] inline-flex items-center gap-1"
-                >
+                <span className="text-xs font-semibold text-[#026E9F] group-hover:text-[#0B1220] inline-flex items-center gap-1">
                   <span>Baca artikel lengkap</span>
                   <ChevronRight className="w-3.5 h-3.5" />
-                </Link>
+                </span>
                 <span className="text-[11px] text-gray-400">Sansidam Jaya</span>
               </div>
-            </article>
+            </Link>
           ))}
         </div>
       </div>

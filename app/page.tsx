@@ -246,16 +246,17 @@ export default function HomePage() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {latestArticles.map((article) => (
-              <div
+              <Link
                 key={article.slug}
-                className="bg-white rounded-[10px] overflow-hidden border border-[#E1E5E8] shadow-card shadow-card-hover flex flex-col"
+                href={`/berita/${article.slug}`}
+                className="group bg-white rounded-[10px] overflow-hidden border border-[#E1E5E8] shadow-card shadow-card-hover flex flex-col cursor-pointer transition-transform hover:-translate-y-1"
               >
-                <div className="relative h-48 w-full bg-[#0B1220]">
+                <div className="relative h-48 w-full bg-[#0B1220] overflow-hidden">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={article.image}
                     alt={article.title}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     onError={(e) => {
                       (e.currentTarget as HTMLImageElement).src = "/images/berita-1.svg";
                     }}
@@ -272,8 +273,8 @@ export default function HomePage() {
                       <span>{article.date}</span>
                     </div>
 
-                    <h3 className="font-bold text-[#17252A] text-base mb-2 line-clamp-2 hover:text-[#026E9F]">
-                      <Link href={`/berita/${article.slug}`}>{article.title}</Link>
+                    <h3 className="font-bold text-[#17252A] text-base mb-2 line-clamp-2 group-hover:text-[#026E9F] transition-colors">
+                      {article.title}
                     </h3>
 
                     <p className="text-xs text-[#5B5668] line-clamp-3 leading-relaxed">
@@ -282,15 +283,12 @@ export default function HomePage() {
                   </div>
 
                   <div className="mt-4 pt-3 border-t border-gray-100">
-                    <Link
-                      href={`/berita/${article.slug}`}
-                      className="text-xs font-semibold text-[#026E9F] hover:underline inline-flex items-center gap-1"
-                    >
+                    <span className="text-xs font-semibold text-[#026E9F] group-hover:underline inline-flex items-center gap-1">
                       Baca selengkapnya →
-                    </Link>
+                    </span>
                   </div>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         </div>
